@@ -83,11 +83,11 @@ struct DiffResponse {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_sandboxes).post(create_sandbox))
-        .route("/:id", get(get_sandbox).delete(delete_sandbox_handler))
-        .route("/:id/status", put(update_status))
-        .route("/:id/diff", get(get_diff))
-        .route("/:id/assertions", post(create_assertion))
-        .route("/:id/entities/:entity_id", get(get_entity_snapshot))
+        .route("/{id}", get(get_sandbox).delete(delete_sandbox_handler))
+        .route("/{id}/status", put(update_status))
+        .route("/{id}/diff", get(get_diff))
+        .route("/{id}/assertions", post(create_assertion))
+        .route("/{id}/entities/{entity_id}", get(get_entity_snapshot))
 }
 
 // ---- Helpers ----

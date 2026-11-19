@@ -43,15 +43,15 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_events).post(create_event))
         .route(
-            "/:id",
+            "/{id}",
             get(get_event).put(update_event).delete(delete_event),
         )
         .route(
-            "/:id/assertions",
+            "/{id}/assertions",
             get(get_event_assertions).post(create_event_assertion),
         )
-        .route("/:id/participants", post(add_participant))
-        .route("/:id/participants/:pid", delete(remove_participant))
+        .route("/{id}/participants", post(add_participant))
+        .route("/{id}/participants/{pid}", delete(remove_participant))
 }
 
 /// List genealogical events with optional pagination.

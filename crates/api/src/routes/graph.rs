@@ -20,11 +20,11 @@ use crate::AppState;
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/ancestors/:id", get(get_ancestors))
-        .route("/descendants/:id", get(get_descendants))
-        .route("/pedigree/:id", get(get_pedigree))
-        .route("/path/:id1/:id2", get(get_path))
-        .route("/network/:id", get(get_network))
+        .route("/ancestors/{id}", get(get_ancestors))
+        .route("/descendants/{id}", get(get_descendants))
+        .route("/pedigree/{id}", get(get_pedigree))
+        .route("/path/{id1}/{id2}", get(get_path))
+        .route("/network/{id}", get(get_network))
 }
 
 #[derive(Debug, Deserialize)]

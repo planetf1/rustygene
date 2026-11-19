@@ -23,7 +23,7 @@ struct UpdateAssertionRequest {
 }
 
 pub fn router() -> Router<AppState> {
-    Router::new().route("/:id", put(update_assertion))
+    Router::new().route("/{id}", put(update_assertion))
 }
 
 async fn update_assertion(

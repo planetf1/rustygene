@@ -35,7 +35,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_repositories).post(create_repository))
         .route(
-            "/:id",
+            "/{id}",
             get(get_repository)
                 .put(update_repository)
                 .delete(delete_repository),

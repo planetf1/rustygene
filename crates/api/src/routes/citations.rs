@@ -65,7 +65,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_citations).post(create_citation))
         .route(
-            "/:id",
+            "/{id}",
             get(get_citation)
                 .put(update_citation)
                 .delete(delete_citation),

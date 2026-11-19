@@ -56,19 +56,19 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_persons).post(create_person))
         .route(
-            "/:id",
+            "/{id}",
             get(get_person).put(update_person).delete(delete_person),
         )
         .route(
-            "/:id/assertions",
+            "/{id}/assertions",
             get(get_person_assertions).post(create_person_assertion),
         )
         .route(
-            "/:id/assertions/:assertion_id",
+            "/{id}/assertions/{assertion_id}",
             put(update_person_assertion),
         )
-        .route("/:id/timeline", get(get_person_timeline))
-        .route("/:id/families", get(get_person_families))
+        .route("/{id}/timeline", get(get_person_timeline))
+        .route("/{id}/families", get(get_person_families))
 }
 
 /// List persons with pagination, sorting, and name filtering.

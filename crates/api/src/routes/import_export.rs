@@ -170,7 +170,7 @@ pub fn router() -> Router<AppState> {
         .route("/import", post(start_import))
         .route("/import/diff", post(import_diff))
         .route("/import/merge", post(import_merge))
-        .route("/import/:job_id", get(get_import_job_status))
+        .route("/import/{job_id}", get(get_import_job_status))
         .route("/export", get(export_data))
 }
 

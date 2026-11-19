@@ -25,8 +25,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", post(create_backup))
         .route("/", get(list_backups))
-        .route("/:filename", get(download_backup))
-        .route("/:filename", delete(delete_backup))
+        .route("/{filename}", get(download_backup))
+        .route("/{filename}", delete(delete_backup))
         .route("/restore", post(restore_backup))
 }
 

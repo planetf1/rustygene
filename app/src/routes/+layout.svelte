@@ -12,6 +12,17 @@
   let booting = true;
   let startupError = '';
 
+  // kit 3: afterNavigate must be registered during component init, not inside onMount
+  afterNavigate(({ to }) => {
+    if (!to?.url) {
+      return;
+    }
+
+    const path = to.url.pathname;
+    setCurrentView(path);
+    localStorage.setItem('last_route', path);
+  });
+
   onMount(async () => {
     try {
       await initializeApiClient();
@@ -22,7 +33,7 @@
       const currentPath = window.location.pathname;
       const lastRoute = localStorage.getItem('last_route');
       if (currentPath === '/' && lastRoute && lastRoute !== '/') {
-        await goto(lastRoute, { replaceState: true });
+        await goto(lastRoute, { replace: true });
       }
     } catch (err) {
       startupError = err instanceof Error ? err.message : 'Unable to initialize API client';
@@ -33,16 +44,6 @@
     const initialPath = window.location.pathname;
     setCurrentView(initialPath);
     localStorage.setItem('last_route', initialPath);
-
-    afterNavigate(({ to }) => {
-      if (!to?.url) {
-        return;
-      }
-
-      const path = to.url.pathname;
-      setCurrentView(path);
-      localStorage.setItem('last_route', path);
-    });
   });
 </script>
 

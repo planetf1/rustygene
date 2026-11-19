@@ -85,9 +85,9 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_staging).post(submit_staging))
         .route("/bulk", post(bulk_review))
-        .route("/:id", get(get_staging_detail))
-        .route("/:id/approve", post(approve_staging))
-        .route("/:id/reject", post(reject_staging))
+        .route("/{id}", get(get_staging_detail))
+        .route("/{id}/approve", post(approve_staging))
+        .route("/{id}/reject", post(reject_staging))
 }
 
 async fn list_staging(

@@ -107,7 +107,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_entries).post(create_entry))
         .route(
-            "/:id",
+            "/{id}",
             get(get_entry).put(update_entry).delete(delete_entry),
         )
 }

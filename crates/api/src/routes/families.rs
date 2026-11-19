@@ -42,10 +42,10 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_families).post(create_family))
         .route(
-            "/:id",
+            "/{id}",
             get(get_family).put(update_family).delete(delete_family),
         )
-        .route("/:id/assertions", get(get_family_assertions))
+        .route("/{id}/assertions", get(get_family_assertions))
 }
 
 /// List families with pagination, search, and sorting.

@@ -54,7 +54,7 @@ struct NoteDetailResponse {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_notes).post(create_note))
-        .route("/:id", get(get_note).put(update_note).delete(delete_note))
+        .route("/{id}", get(get_note).put(update_note).delete(delete_note))
 }
 
 async fn list_notes(

@@ -36,7 +36,7 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_places).post(create_place))
         .route(
-            "/:id",
+            "/{id}",
             get(get_place).put(update_place).delete(delete_place),
         )
 }

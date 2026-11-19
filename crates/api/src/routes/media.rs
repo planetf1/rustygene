@@ -112,22 +112,22 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_media).post(upload_media))
         .route("/albums", get(list_albums).post(create_album))
-        .route("/albums/:album_id/items", post(add_album_items))
-        .route("/:id", get(get_media).delete(delete_media_record))
-        .route("/:id/links", get(get_media_links))
-        .route("/:id/text", put(update_media_text))
-        .route("/:id/tags", post(add_media_tag))
-        .route("/:id/tags/:tag", axum::routing::delete(remove_media_tag))
-        .route("/:id/file", get(download_media_file))
-        .route("/:id/thumbnail", get(get_thumbnail))
-        .route("/:id/extract", get(trigger_extract).post(trigger_extract))
+        .route("/albums/{album_id}/items", post(add_album_items))
+        .route("/{id}", get(get_media).delete(delete_media_record))
+        .route("/{id}/links", get(get_media_links))
+        .route("/{id}/text", put(update_media_text))
+        .route("/{id}/tags", post(add_media_tag))
+        .route("/{id}/tags/{tag}", axum::routing::delete(remove_media_tag))
+        .route("/{id}/file", get(download_media_file))
+        .route("/{id}/thumbnail", get(get_thumbnail))
+        .route("/{id}/extract", get(trigger_extract).post(trigger_extract))
 }
 
 pub fn entity_router() -> Router<AppState> {
     Router::new()
-        .route("/:entity_id/media", get(list_entity_media))
+        .route("/{entity_id}/media", get(list_entity_media))
         .route(
-            "/:entity_id/media/:media_id",
+            "/{entity_id}/media/{media_id}",
             post(link_entity_media).delete(unlink_entity_media),
         )
 }
