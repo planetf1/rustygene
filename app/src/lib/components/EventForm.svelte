@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
-  import { api } from '$lib/api';
-  import CitationPicker from '$lib/components/CitationPicker.svelte';
-  import type { CitationDraft, EventDraft } from '$lib/components/formTypes';
+  import { api } from '#lib/api';
+  import CitationPicker from '#lib/components/CitationPicker.svelte';
+  import type { CitationDraft, EventDraft } from '#lib/components/formTypes';
 
   type PersonOption = {
     id: string;
@@ -98,7 +98,7 @@
   async function loadPeople(): Promise<void> {
     loadingPeople = true;
     try {
-      people = await api.get<PersonOption[]>('/api/v1/persons?limit=200&offset=0');
+      people = (await api.get<{ items: PersonOption[]; total: number }>('/api/v1/persons?limit=200&offset=0')).items;
     } catch (error) {
       formError = error instanceof Error ? error.message : 'Failed to load people';
     } finally {

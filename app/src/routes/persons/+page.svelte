@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api';
-  import PersonForm from '$lib/components/PersonForm.svelte';
+  import { api } from '#lib/api';
+  import PersonForm from '#lib/components/PersonForm.svelte';
 
   type PersonRow = {
     id: string;

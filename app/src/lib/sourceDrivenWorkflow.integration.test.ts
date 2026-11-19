@@ -5,7 +5,7 @@ import {
   runSourceDrivenCreateEvent,
   runSourceDrivenCreatePerson,
   type ApiClient
-} from '$lib/sourceDrivenWorkflow';
+} from '#lib/sourceDrivenWorkflow';
 
 function createMockClient(): ApiClient {
   const client = {

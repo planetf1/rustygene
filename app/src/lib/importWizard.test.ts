@@ -6,7 +6,7 @@ import {
   mergeUniqueLogMessages,
   normalizeEntityCounts,
   reportCards
-} from '$lib/importWizard';
+} from '#lib/importWizard';
 
 describe('importWizard helpers', () => {
   it('detects supported formats from file extension', () => {

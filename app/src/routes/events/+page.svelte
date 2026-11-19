@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api';
-  import EventForm from '$lib/components/EventForm.svelte';
+  import { api } from '#lib/api';
+  import EventForm from '#lib/components/EventForm.svelte';
 
   type EventRow = {
     id: string;
@@ -193,7 +193,7 @@
   }
 
   async function loadPeople(): Promise<void> {
-    people = await api.get<PersonOption[]>('/api/v1/persons?limit=500&offset=0');
+    people = (await api.get<{ items: PersonOption[]; total: number }>('/api/v1/persons?limit=500&offset=0')).items;
     personNameById.clear();
     for (const row of people) {
       personNameById.set(row.id, row.display_name);

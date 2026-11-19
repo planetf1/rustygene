@@ -1,15 +1,15 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
-  import { addRecentItem } from '$lib/state.svelte';
-  import { api } from '$lib/api';
-  import FamilyForm from '$lib/components/FamilyForm.svelte';
-  import type { FamilyDraft } from '$lib/components/formTypes';
-  import AssertionList from '$lib/components/AssertionList.svelte';
-  import BreadcrumbTrail from '$lib/components/BreadcrumbTrail.svelte';
-  import EvidenceTracePanel from '$lib/components/EvidenceTracePanel.svelte';
-  import RelatedRecordsGraph from '$lib/components/RelatedRecordsGraph.svelte';
+  import { page } from '$app/state';
+  import { addRecentItem } from '#lib/state.svelte';
+  import { api } from '#lib/api';
+  import FamilyForm from '#lib/components/FamilyForm.svelte';
+  import type { FamilyDraft } from '#lib/components/formTypes';
+  import AssertionList from '#lib/components/AssertionList.svelte';
+  import BreadcrumbTrail from '#lib/components/BreadcrumbTrail.svelte';
+  import EvidenceTracePanel from '#lib/components/EvidenceTracePanel.svelte';
+  import RelatedRecordsGraph from '#lib/components/RelatedRecordsGraph.svelte';
 
   type FamilyDetail = {
     id: string;
@@ -38,7 +38,7 @@
   >;
 
   let id = '';
-  $: id = $page.params.id ?? '';
+  $: id = page.params.id ?? '';
 
   let detail: FamilyDetail | null = null;
   let assertionGroup: AssertionGroup = {};
@@ -64,8 +64,8 @@
   }
 
   function readBackContext(): void {
-    const from = $page.url.searchParams.get('from') ?? '';
-    const back = $page.url.searchParams.get('back') ?? '';
+    const from = page.url.searchParams.get('from') ?? '';
+    const back = page.url.searchParams.get('back') ?? '';
     backLabel = from ? `← Back to ${from}` : '← Back';
     backHref = back;
   }
@@ -75,7 +75,7 @@
   }
 
   function withNavContext(target: string): string {
-    const current = `${$page.url.pathname}${$page.url.search}`;
+    const current = `${page.url.pathname}${page.url.search}`;
     const sep = target.includes('?') ? '&' : '?';
     return `${target}${sep}from=${encodeURIComponent(familyTitle())}&back=${encodeURIComponent(current)}`;
   }

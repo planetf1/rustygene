@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Sidebar from '$lib/components/Sidebar.svelte';
-  import Toolbar from '$lib/components/Toolbar.svelte';
-  import { appState, restoreRecentItems, restoreSandboxState, setCurrentView } from '$lib/state.svelte';
+  import Sidebar from '#lib/components/Sidebar.svelte';
+  import Toolbar from '#lib/components/Toolbar.svelte';
+  import { appState, restoreRecentItems, restoreSandboxState, setCurrentView } from '#lib/state.svelte';
   import { goto } from '$app/navigation';
   import { afterNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { initializeApiClient } from '$lib/api';
+  import { initializeApiClient } from '#lib/api';
   import '../styles/tokens.css';
   import '../styles/global.css';
 

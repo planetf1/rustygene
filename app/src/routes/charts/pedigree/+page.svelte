@@ -2,8 +2,8 @@
   import { goto } from '$app/navigation';
   import { onDestroy, onMount } from 'svelte';
   import * as d3 from 'd3';
-  import { api } from '$lib/api';
-  import { ancestorDataStore, cloneAncestor, type AncestorApiNode } from '$lib/charts/ancestorStore';
+  import { api } from '#lib/api';
+  import { ancestorDataStore, cloneAncestor, type AncestorApiNode } from '#lib/charts/ancestorStore';
 
   type PersonListRow = {
     id: string;

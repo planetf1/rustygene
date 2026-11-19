@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
 
   type ExportFormat = 'gedcom' | 'json' | 'bundle';
 

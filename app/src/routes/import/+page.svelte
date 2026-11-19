@@ -1,7 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { onDestroy, onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
   import {
     detectImportFormat,
     formatLabel,
@@ -11,7 +11,7 @@
     type ImportCompletedEvent,
     type ImportFormat,
     type ImportJobStatus
-  } from '$lib/importWizard';
+  } from '#lib/importWizard';
 
   type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 

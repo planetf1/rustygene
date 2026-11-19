@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { appState, setSandboxMode } from '$lib/state.svelte';
-  import { api } from '$lib/api';
+  import { appState, setSandboxMode } from '#lib/state.svelte';
+  import { api } from '#lib/api';
   import { page } from '$app/state';
 
   let recentOpen = true;

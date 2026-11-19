@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { appState } from '$lib/state.svelte';
+  import { appState } from '#lib/state.svelte';
 
   let quickSearch = '';
 

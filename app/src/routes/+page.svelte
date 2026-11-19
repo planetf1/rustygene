@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
 
   onMount(async () => {
-    await goto('/persons', { replaceState: true, keepFocus: true, noScroll: true });
+    await goto('/persons', { replace: true, reset: false });
   });
 </script>
 

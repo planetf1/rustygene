@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
 
   type EntityType = 'person' | 'family' | 'source' | 'event';
   type Status = 'open' | 'working' | 'closed' | 'abandoned';
@@ -272,8 +272,8 @@
   }
 
   onMount(() => {
-    const entityType = $page.url.searchParams.get('entityType');
-    const query = $page.url.searchParams.get('query');
+    const entityType = page.url.searchParams.get('entityType');
+    const query = page.url.searchParams.get('query');
 
     if (entityType && ['person', 'family', 'source', 'event'].includes(entityType)) {
       filters = {

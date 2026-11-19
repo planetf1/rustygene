@@ -1,8 +1,8 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  import { api } from '$lib/api';
-  import CitationPicker from '$lib/components/CitationPicker.svelte';
-  import type { CitationDraft, PersonDraft } from '$lib/components/formTypes';
+  import { api } from '#lib/api';
+  import CitationPicker from '#lib/components/CitationPicker.svelte';
+  import type { CitationDraft, PersonDraft } from '#lib/components/formTypes';
 
   export let mode: 'create' | 'edit' = 'create';
   export let initial: PersonDraft | null = null;

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
+  import { page } from '$app/state';
   import { goto } from '$app/navigation';
-  import { addRecentItem } from '$lib/state.svelte';
-  import { api } from '$lib/api';
-  import NoteList from '$lib/components/NoteList.svelte';
+  import { addRecentItem } from '#lib/state.svelte';
+  import { api } from '#lib/api';
+  import NoteList from '#lib/components/NoteList.svelte';
 
   type Repository = {
     id: string;
@@ -20,7 +20,7 @@
   };
 
   let id = '';
-  $: id = $page.params.id ?? '';
+  $: id = page.params.id ?? '';
 
   let detail: Repository | null = null;
   let allSources: Source[] = [];

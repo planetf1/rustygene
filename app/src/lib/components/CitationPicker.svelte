@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher, onMount } from 'svelte';
-  import { api } from '$lib/api';
-  import type { CitationDraft } from '$lib/components/formTypes';
+  import { api } from '#lib/api';
+  import type { CitationDraft } from '#lib/components/formTypes';
 
   type SourceRef = {
     id: string;

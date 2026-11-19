@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { page } from '$app/stores';
-  import { api } from '$lib/api';
+  import { page } from '$app/state';
+  import { api } from '#lib/api';
 
   type SearchStrategyUi = 'combined' | 'exact' | 'phonetic' | 'fts';
   type EntityTypeUi = 'all' | 'person' | 'family' | 'event' | 'source' | 'note';
@@ -58,7 +58,7 @@
   ];
 
   function parseUrlFilters(): void {
-    const params = $page.url.searchParams;
+    const params = page.url.searchParams;
     q = params.get('q') ?? '';
 
     const nextStrategy = (params.get('strategy') ?? 'combined').toLowerCase();
@@ -120,7 +120,7 @@
     const nextUrl = filterOnlyQuery ? `/search?${filterOnlyQuery}` : '/search';
     if (lastSyncedUrlQuery !== filterOnlyQuery) {
       lastSyncedUrlQuery = filterOnlyQuery;
-      await goto(nextUrl, { keepFocus: true, noScroll: true });
+      await goto(nextUrl, { reset: false });
     }
 
     await runSearch(reset);
@@ -254,7 +254,7 @@
   }
 
   $: {
-    const currentQuery = $page.url.searchParams.toString();
+    const currentQuery = page.url.searchParams.toString();
     if (currentQuery !== lastSyncedUrlQuery) {
       parseUrlFilters();
       lastSyncedUrlQuery = currentQuery;
@@ -264,7 +264,7 @@
 
   onMount(async () => {
     parseUrlFilters();
-    lastSyncedUrlQuery = $page.url.searchParams.toString();
+    lastSyncedUrlQuery = page.url.searchParams.toString();
     await runSearch(true);
   });
 </script>

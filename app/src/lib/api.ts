@@ -1,4 +1,4 @@
-import { appState, decrementPendingRequests, incrementPendingRequests } from '$lib/state.svelte';
+import { appState, decrementPendingRequests, incrementPendingRequests } from '#lib/state.svelte';
 
 export class ApiError extends Error {
   readonly code: string;

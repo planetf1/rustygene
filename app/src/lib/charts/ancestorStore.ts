@@ -1,6 +1,6 @@
 import { writable } from 'svelte/store';
 
-import { api } from '$lib/api';
+import { api } from '#lib/api';
 
 export type AncestorApiNode = {
   person_id: string;

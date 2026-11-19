@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
-  import { api } from '$lib/api';
-  import FamilyForm from '$lib/components/FamilyForm.svelte';
+  import { api } from '#lib/api';
+  import FamilyForm from '#lib/components/FamilyForm.svelte';
 
   type FamilyRow = {
     id: string;

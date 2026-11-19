@@ -4,7 +4,7 @@ import { addRecentItem, appState, restoreRecentItems, setCurrentView, setSandbox
 describe('state restore smoke', () => {
   beforeEach(() => {
     const storage = new Map<string, string>();
-    (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    const localStorageMock = {
       getItem: (key: string) => storage.get(key) ?? null,
       setItem: (key: string, value: string) => {
         storage.set(key, value);
@@ -20,6 +20,13 @@ describe('state restore smoke', () => {
         return storage.size;
       }
     } as Storage;
+    // jsdom >= 26 exposes localStorage as a getter-only property on window,
+    // so it must be redefined rather than assigned.
+    Object.defineProperty(globalThis, 'localStorage', {
+      value: localStorageMock,
+      configurable: true,
+      writable: true
+    });
 
     localStorage.clear();
     appState.recentItems = [];

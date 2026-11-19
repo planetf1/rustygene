@@ -1,15 +1,15 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { page } from '$app/stores';
-  import { addRecentItem } from '$lib/state.svelte';
-  import { api } from '$lib/api';
-  import PersonForm from '$lib/components/PersonForm.svelte';
-  import type { PersonDraft } from '$lib/components/formTypes';
-  import AssertionList from '$lib/components/AssertionList.svelte';
-  import BreadcrumbTrail from '$lib/components/BreadcrumbTrail.svelte';
-  import NoteList from '$lib/components/NoteList.svelte';
-  import RelatedRecordsGraph from '$lib/components/RelatedRecordsGraph.svelte';
+  import { page } from '$app/state';
+  import { addRecentItem } from '#lib/state.svelte';
+  import { api } from '#lib/api';
+  import PersonForm from '#lib/components/PersonForm.svelte';
+  import type { PersonDraft } from '#lib/components/formTypes';
+  import AssertionList from '#lib/components/AssertionList.svelte';
+  import BreadcrumbTrail from '#lib/components/BreadcrumbTrail.svelte';
+  import NoteList from '#lib/components/NoteList.svelte';
+  import RelatedRecordsGraph from '#lib/components/RelatedRecordsGraph.svelte';
 
   type PersonNameAssertion = {
     assertion_id: string;
@@ -72,7 +72,7 @@
   >;
 
   let id = '';
-  $: id = $page.params.id ?? '';
+  $: id = page.params.id ?? '';
 
   let detail: PersonDetail | null = null;
   let assertionGroup: AssertionGroup = {};
@@ -226,7 +226,7 @@
   }
 
   function withNavContext(target: string): string {
-    const current = `${$page.url.pathname}${$page.url.search}`;
+    const current = `${page.url.pathname}${page.url.search}`;
     const sep = target.includes('?') ? '&' : '?';
     return `${target}${sep}from=${encodeURIComponent(originLabel())}&back=${encodeURIComponent(current)}`;
   }

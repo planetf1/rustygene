@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { page } from '$app/stores';
-  import { api } from '$lib/api';
+  import { page } from '$app/state';
+  import { api } from '#lib/api';
 
   type MediaDetail = {
     id: string;
@@ -376,7 +376,7 @@
   }
 
   $: {
-    const nextId = $page.params.id;
+    const nextId = page.params.id;
     if (nextId && nextId !== mediaId) {
       mediaId = nextId;
       void loadAll();
@@ -385,8 +385,8 @@
   }
 
   onMount(async () => {
-    if ($page.params.id) {
-      mediaId = $page.params.id;
+    if (page.params.id) {
+      mediaId = page.params.id;
       await loadAll();
       subscribeToUpdates();
     }

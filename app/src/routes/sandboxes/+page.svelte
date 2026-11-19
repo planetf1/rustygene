@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api, ApiError } from '$lib/api';
-  import { appState, setSandboxMode } from '$lib/state.svelte';
+  import { api, ApiError } from '#lib/api';
+  import { appState, setSandboxMode } from '#lib/state.svelte';
 
   type SandboxStatus = 'active' | 'promoted' | 'discarded';
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
-  import { api } from '$lib/api';
-  import { appState } from '$lib/state.svelte';
+  import { api } from '#lib/api';
+  import { appState } from '#lib/state.svelte';
 
   type DependencyStatus = {
     ok: boolean;

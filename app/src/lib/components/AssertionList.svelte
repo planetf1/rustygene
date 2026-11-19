@@ -1,7 +1,7 @@
 <script lang="ts">
   import { createEventDispatcher } from 'svelte';
-  import { api } from '$lib/api';
-  import CitationDetail from '$lib/components/CitationDetail.svelte';
+  import { api } from '#lib/api';
+  import CitationDetail from '#lib/components/CitationDetail.svelte';
 
   type CitationRef = { citation_id?: string; source_id?: string; note?: string };
 

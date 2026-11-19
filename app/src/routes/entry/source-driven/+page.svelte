@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '$lib/api';
+  import { api } from '#lib/api';
   import {
     createCitationForAssertion,
     runSourceDrivenCreateEvent,
     runSourceDrivenCreatePerson,
     type CitationInput
-  } from '$lib/sourceDrivenWorkflow';
+  } from '#lib/sourceDrivenWorkflow';
 
   type SourceRow = {
     id: string;
@@ -105,12 +105,12 @@
     loading = true;
     error = '';
     try {
-      const [sourceRows, personRows] = await Promise.all([
+      const [sourceRows, personPage] = await Promise.all([
         api.get<SourceRow[]>('/api/v1/sources?limit=500&offset=0'),
-        api.get<PersonRow[]>('/api/v1/persons?limit=500&offset=0')
+        api.get<{ items: PersonRow[]; total: number }>('/api/v1/persons?limit=500&offset=0')
       ]);
       sources = sourceRows;
-      people = personRows;
+      people = personPage.items;
     } catch (err) {
       error = err instanceof Error ? err.message : 'Failed to load source-driven entry data.';
     } finally {

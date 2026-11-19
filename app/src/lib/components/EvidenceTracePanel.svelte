@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import CitationDetail from '$lib/components/CitationDetail.svelte';
+  import CitationDetail from '#lib/components/CitationDetail.svelte';
 
   type EvidenceRef = {
     citation_id?: string;

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { api, ApiError } from '$lib/api';
+  import { api, ApiError } from '#lib/api';
 
   type MergeSelection = {
     entity_type: string;
