@@ -9,7 +9,7 @@ use rustygene_core::types::{DateValue, EntityId};
 use rustygene_storage::Pagination;
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -184,5 +184,3 @@ async fn delete_citation(
     state.storage.delete_citation(citation_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-

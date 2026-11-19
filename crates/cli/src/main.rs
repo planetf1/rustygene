@@ -92,11 +92,13 @@ impl CliError {
             exit_code: 2,
         }
     }
-
 }
 
 enum CliResponse {
-    Both { text: String, json: serde_json::Value },
+    Both {
+        text: String,
+        json: serde_json::Value,
+    },
 }
 
 #[derive(Debug, Parser)]
@@ -516,20 +518,22 @@ fn run(cli: Cli) -> Result<CliResponse, CliError> {
 
     tracing::debug!(db_path = %db_path.display(), "opened sqlite database");
 
-    run_migrations(&mut connection).map_err(|err| {
-        CliError::internal(format!("failed to run database migrations: {}", err))
-    })?;
+    run_migrations(&mut connection)
+        .map_err(|err| CliError::internal(format!("failed to run database migrations: {}", err)))?;
 
     let backend = SqliteBackend::new_with_path(connection, db_path.clone());
 
     match cli.command {
         Commands::RebuildSnapshots => {
-            let rebuilt_count = backend
-                .rebuild_all_snapshots()
-                .map_err(|err| CliError::internal(format!("failed to rebuild snapshots: {}", err.message)))?;
+            let rebuilt_count = backend.rebuild_all_snapshots().map_err(|err| {
+                CliError::internal(format!("failed to rebuild snapshots: {}", err.message))
+            })?;
 
             Ok(CliResponse::Both {
-                text: format!("rebuild-snapshots complete: {} entity snapshots rebuilt", rebuilt_count),
+                text: format!(
+                    "rebuild-snapshots complete: {} entity snapshots rebuilt",
+                    rebuilt_count
+                ),
                 json: serde_json::json!({ "rebuilt": rebuilt_count }),
             })
         }
@@ -549,14 +553,7 @@ fn run(cli: Cli) -> Result<CliResponse, CliError> {
             merge,
             file,
             job_id,
-        } => run_import_command(
-            &db_path,
-            format,
-            merge,
-            &file,
-            job_id.as_deref(),
-            &backend,
-        ),
+        } => run_import_command(&db_path, format, merge, &file, job_id.as_deref(), &backend),
     }
 }
 
@@ -864,11 +861,13 @@ fn run_diff_command(db_path: &PathBuf, file: &Path) -> Result<CliResponse, CliEr
         ))
     })?;
 
-    let existing = load_person_merge_records(&conn)
-        .map_err(|err| CliError::internal(format!("failed to load existing persons for diff: {}", err)))?;
+    let existing = load_person_merge_records(&conn).map_err(|err| {
+        CliError::internal(format!("failed to load existing persons for diff: {}", err))
+    })?;
 
-    let incoming = load_incoming_person_records_from_gedcom(file)
-        .map_err(|err| CliError::user(format!("failed to load incoming GEDCOM for diff: {}", err)))?;
+    let incoming = load_incoming_person_records_from_gedcom(file).map_err(|err| {
+        CliError::user(format!("failed to load incoming GEDCOM for diff: {}", err))
+    })?;
 
     let plan = build_merge_plan(&existing, &incoming);
 
@@ -885,9 +884,8 @@ fn run_diff_command(db_path: &PathBuf, file: &Path) -> Result<CliResponse, CliEr
 
     Ok(CliResponse::Both {
         text,
-        json: serde_json::to_value(&plan).map_err(|err| {
-            CliError::internal(format!("failed to serialize diff plan: {}", err))
-        })?,
+        json: serde_json::to_value(&plan)
+            .map_err(|err| CliError::internal(format!("failed to serialize diff plan: {}", err)))?,
     })
 }
 
@@ -911,7 +909,10 @@ fn run_import_command(
                 })?;
 
                 let existing = load_person_merge_records(&conn).map_err(|err| {
-                    CliError::internal(format!("failed to load existing persons for merge: {}", err))
+                    CliError::internal(format!(
+                        "failed to load existing persons for merge: {}",
+                        err
+                    ))
                 })?;
 
                 let incoming = load_incoming_person_records_from_gedcom(file).map_err(|err| {
@@ -919,10 +920,8 @@ fn run_import_command(
                 })?;
 
                 let plan = build_merge_plan(&existing, &incoming);
-                let incoming_by_id: BTreeMap<EntityId, PersonMergeRecord> = incoming
-                    .into_iter()
-                    .map(|r| (r.id, r))
-                    .collect();
+                let incoming_by_id: BTreeMap<EntityId, PersonMergeRecord> =
+                    incoming.into_iter().map(|r| (r.id, r)).collect();
 
                 let runtime = tokio::runtime::Builder::new_current_thread()
                     .enable_time()
@@ -1014,7 +1013,10 @@ fn run_import_command(
                 }
 
                 backend.rebuild_all_snapshots().map_err(|err| {
-                    CliError::internal(format!("snapshot rebuild failed after merge: {}", err.message))
+                    CliError::internal(format!(
+                        "snapshot rebuild failed after merge: {}",
+                        err.message
+                    ))
                 })?;
 
                 let report = MergeExecutionReport {
@@ -1034,12 +1036,19 @@ fn run_import_command(
                     "  assertions added on matched entities: {}\n",
                     report.assertions_added_to_matches
                 ));
-                text.push_str(&format!("  ambiguous matches: {}\n", report.ambiguous.len()));
+                text.push_str(&format!(
+                    "  ambiguous matches: {}\n",
+                    report.ambiguous.len()
+                ));
                 for a in &report.ambiguous {
                     text.push_str(&format!(
                         "  ambiguous incoming={} candidates={} key={}\n",
                         a.incoming_person_id,
-                        a.candidate_person_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(","),
+                        a.candidate_person_ids
+                            .iter()
+                            .map(|id| id.to_string())
+                            .collect::<Vec<_>>()
+                            .join(","),
                         a.key
                     ));
                 }
@@ -1083,7 +1092,10 @@ fn run_import_command(
                 let total_entities: usize = report.entities_created_by_type.values().sum();
                 let mut text = format!("gedcom import complete (job: {})\n", effective_job_id);
                 text.push_str(&format!("  entities created: {}\n", total_entities));
-                text.push_str(&format!("  assertions created: {}\n", report.assertions_created));
+                text.push_str(&format!(
+                    "  assertions created: {}\n",
+                    report.assertions_created
+                ));
                 text.push_str(&format!(
                     "  unknown tags preserved: {}\n",
                     report.unknown_tags_preserved
@@ -1127,7 +1139,10 @@ fn run_import_command(
             for (entity_type, count) in &report.entities_created_by_type {
                 text.push_str(&format!("  {}: {} entities created\n", entity_type, count));
             }
-            text.push_str(&format!("  assertions created: {}\n", report.assertions_created));
+            text.push_str(&format!(
+                "  assertions created: {}\n",
+                report.assertions_created
+            ));
 
             Ok(CliResponse::Both {
                 text,
@@ -1148,9 +1163,9 @@ fn run_import_command(
                     input_file: file.to_path_buf(),
                 }
             };
-            let report = backend
-                .import_json_dump(mode)
-                .map_err(|err| CliError::internal(format!("json import failed: {}", err.message)))?;
+            let report = backend.import_json_dump(mode).map_err(|err| {
+                CliError::internal(format!("json import failed: {}", err.message))
+            })?;
 
             tracing::info!(
                 assertions_imported = report.assertions_imported,
@@ -1162,7 +1177,10 @@ fn run_import_command(
             for (entity_type, count) in &report.entities_imported_by_type {
                 text.push_str(&format!("  {}: {} entities imported\n", entity_type, count));
             }
-            text.push_str(&format!("  assertions imported: {}\n", report.assertions_imported));
+            text.push_str(&format!(
+                "  assertions imported: {}\n",
+                report.assertions_imported
+            ));
 
             Ok(CliResponse::Both {
                 text,
@@ -1239,7 +1257,9 @@ fn run_export_command(
             let sources: Vec<Source> = load_snapshot_entities(&conn, "sources")
                 .map_err(|err| CliError::internal(format!("failed to load sources: {}", err)))?;
             let repositories: Vec<Repository> = load_snapshot_entities(&conn, "repositories")
-                .map_err(|err| CliError::internal(format!("failed to load repositories: {}", err)))?;
+                .map_err(|err| {
+                    CliError::internal(format!("failed to load repositories: {}", err))
+                })?;
             let notes: Vec<Note> = load_snapshot_entities(&conn, "notes")
                 .map_err(|err| CliError::internal(format!("failed to load notes: {}", err)))?;
             let media: Vec<Media> = load_snapshot_entities(&conn, "media")
@@ -1303,7 +1323,11 @@ fn run_export_command(
                 }
 
                 std::fs::write(&path, &rendered).map_err(|err| {
-                    CliError::internal(format!("failed to write GEDCOM file '{}': {}", path.display(), err))
+                    CliError::internal(format!(
+                        "failed to write GEDCOM file '{}': {}",
+                        path.display(),
+                        err
+                    ))
                 })?;
 
                 Ok(CliResponse::Both {
@@ -1368,10 +1392,7 @@ fn load_family_entities(conn: &Connection) -> Result<Vec<Family>, String> {
         .collect()
 }
 
-fn run_show_command(
-    command: ShowCommands,
-    db_path: &PathBuf,
-) -> Result<CliResponse, CliError> {
+fn run_show_command(command: ShowCommands, db_path: &PathBuf) -> Result<CliResponse, CliError> {
     let conn = Connection::open(db_path).map_err(|err| {
         CliError::user(format!(
             "failed to open database '{}': {}",
@@ -1396,15 +1417,30 @@ fn run_show_command(
             }
             text.push_str(&format!(
                 "linked events: {}\n",
-                output.linked_event_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")
+                output
+                    .linked_event_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
             ));
             text.push_str(&format!(
                 "linked families: {}\n",
-                output.linked_family_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")
+                output
+                    .linked_family_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
             ));
             text.push_str(&format!(
                 "linked sources: {}\n",
-                output.linked_source_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")
+                output
+                    .linked_source_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
             ));
 
             Ok(CliResponse::Both {
@@ -1423,7 +1459,12 @@ fn run_show_command(
             text.push_str(&format!("children: {}\n", output.family.child_links.len()));
             text.push_str(&format!(
                 "linked events: {}\n",
-                output.linked_event_ids.iter().map(|id| id.to_string()).collect::<Vec<_>>().join(",")
+                output
+                    .linked_event_ids
+                    .iter()
+                    .map(|id| id.to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
             ));
 
             Ok(CliResponse::Both {
@@ -1438,7 +1479,10 @@ fn run_show_command(
 
             let mut text = format!("event: {}\n", output.event.id);
             text.push_str(&format!("type: {:?}\n", output.event.event_type));
-            text.push_str(&format!("participants: {}\n", output.event.participants.len()));
+            text.push_str(&format!(
+                "participants: {}\n",
+                output.event.participants.len()
+            ));
 
             Ok(CliResponse::Both {
                 text,
@@ -1461,7 +1505,10 @@ fn run_show_command(
                 "publication: {}\n",
                 source.publication_info.as_deref().unwrap_or("-")
             ));
-            text.push_str(&format!("repository_refs: {}\n", source.repository_refs.len()));
+            text.push_str(&format!(
+                "repository_refs: {}\n",
+                source.repository_refs.len()
+            ));
 
             Ok(CliResponse::Both {
                 text,
@@ -1476,7 +1523,10 @@ fn run_show_command(
 
             let mut text = format!("citation: {}\n", citation.id);
             text.push_str(&format!("source_id: {}\n", citation.source_id));
-            text.push_str(&format!("page: {}\n", citation.page.as_deref().unwrap_or("-")));
+            text.push_str(&format!(
+                "page: {}\n",
+                citation.page.as_deref().unwrap_or("-")
+            ));
             text.push_str(&format!(
                 "transcription: {}\n",
                 citation.transcription.as_deref().unwrap_or("-")
@@ -1507,8 +1557,8 @@ fn run_show_command(
             })
         }
         ShowCommands::Note { id } => {
-            let note: Note = load_entity_from_table(&conn, "notes", id, "note")
-                .map_err(CliError::internal)?;
+            let note: Note =
+                load_entity_from_table(&conn, "notes", id, "note").map_err(CliError::internal)?;
 
             let mut text = format!("note: {}\n", note.id);
             text.push_str(&format!("type: {:?}\n", note.note_type));
@@ -1522,8 +1572,8 @@ fn run_show_command(
             })
         }
         ShowCommands::Media { id } => {
-            let media: Media = load_entity_from_table(&conn, "media", id, "media")
-                .map_err(CliError::internal)?;
+            let media: Media =
+                load_entity_from_table(&conn, "media", id, "media").map_err(CliError::internal)?;
 
             let mut text = format!("media: {}\n", media.id);
             text.push_str(&format!("file_path: {}\n", media.file_path));
@@ -1614,9 +1664,18 @@ fn build_show_person_output(conn: &Connection, id: EntityId) -> Result<ShowPerso
     Ok(ShowPersonOutput {
         person,
         assertions_by_field,
-        linked_event_ids: linked_event_ids.into_iter().filter_map(|s| EntityId::from_str(&s).ok()).collect(),
-        linked_family_ids: linked_family_ids.into_iter().filter_map(|s| EntityId::from_str(&s).ok()).collect(),
-        linked_source_ids: linked_source_ids.into_iter().filter_map(|s| EntityId::from_str(&s).ok()).collect(),
+        linked_event_ids: linked_event_ids
+            .into_iter()
+            .filter_map(|s| EntityId::from_str(&s).ok())
+            .collect(),
+        linked_family_ids: linked_family_ids
+            .into_iter()
+            .filter_map(|s| EntityId::from_str(&s).ok())
+            .collect(),
+        linked_source_ids: linked_source_ids
+            .into_iter()
+            .filter_map(|s| EntityId::from_str(&s).ok())
+            .collect(),
     })
 }
 
@@ -1651,7 +1710,10 @@ fn build_show_family_output(conn: &Connection, id: EntityId) -> Result<ShowFamil
 
     Ok(ShowFamilyOutput {
         family,
-        linked_event_ids: linked_event_ids.into_iter().filter_map(|s| EntityId::from_str(&s).ok()).collect(),
+        linked_event_ids: linked_event_ids
+            .into_iter()
+            .filter_map(|s| EntityId::from_str(&s).ok())
+            .collect(),
     })
 }
 
@@ -2067,7 +2129,8 @@ fn query_person_rows(
 
             let rank: f64 = row.get(4)?;
             Ok(QueryPersonRow {
-                id: EntityId::from_str(&row.get::<_, String>(0)?).map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
+                id: EntityId::from_str(&row.get::<_, String>(0)?)
+                    .map_err(|e| rusqlite::Error::ToSqlConversionFailure(Box::new(e)))?,
                 preferred_name: parse_value(row.get::<_, Option<String>>(1)?)?,
                 birth_date: parse_value(row.get::<_, Option<String>>(2)?)?,
                 death_date: parse_value(row.get::<_, Option<String>>(3)?)?,
@@ -2146,7 +2209,10 @@ fn run_research_log_command(
                     },
                 ))
                 .map_err(|err| {
-                    CliError::internal(format!("failed to list research log entries: {}", err.message))
+                    CliError::internal(format!(
+                        "failed to list research log entries: {}",
+                        err.message
+                    ))
                 })?;
 
             let mut text = String::new();
@@ -2371,7 +2437,6 @@ fn run_staging_command(
     }
 }
 
-
 fn resolve_db_path(path: &Path) -> PathBuf {
     let path_str = path.to_string_lossy();
     if path_str == "~" {
@@ -2390,12 +2455,12 @@ fn resolve_db_path(path: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{
-        Cli, CliSearchResult, Commands, ExportFormat, ImportFormat, QueryCommands,
-        QueryPersonSort, ResearchLogCommands, SandboxCommands, ShowCommands, StagingCommands,
+        Cli, CliSearchResult, Commands, ExportFormat, ImportFormat, QueryCommands, QueryPersonSort,
+        ResearchLogCommands, SandboxCommands, ShowCommands, StagingCommands,
     };
     use super::{
-        build_person_match_query, preserved_or_generated_xref,
-        resolve_db_path, resolve_person_query,
+        build_person_match_query, preserved_or_generated_xref, resolve_db_path,
+        resolve_person_query,
     };
     use clap::Parser;
     use rusqlite::Connection;
@@ -2415,7 +2480,6 @@ mod tests {
         let resolved = resolve_db_path(&PathBuf::from("~/.rustygene/test.db"));
         assert_eq!(resolved, PathBuf::from(home).join(".rustygene/test.db"));
     }
-
 
     #[test]
     fn clap_parses_research_log_add() {

@@ -440,7 +440,9 @@ pub fn build_router(state: AppState) -> Router {
             })
         })
         .collect::<Result<Vec<_>, _>>()
-        .unwrap_or_else(|err: ApiError| panic!("invalid AppState configuration: {}", err.message()));
+        .unwrap_or_else(|err: ApiError| {
+            panic!("invalid AppState configuration: {}", err.message())
+        });
 
     let cors_layer = CorsLayer::new()
         .allow_methods([
@@ -562,18 +564,15 @@ async fn health_handler(State(state): State<AppState>) -> Json<HealthResponse> {
 ///
 /// Performs a basic deep-health check (e.g., executing a constant SQL query).
 /// Returns 200 OK if ready, or 503 Service Unavailable if the backend is unreachable.
-async fn ready_handler(
-    State(state): State<AppState>,
-) -> Result<Json<serde_json::Value>, ApiError> {
+async fn ready_handler(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
     if let Some(backend) = &state.sqlite_backend {
         backend
             .with_connection(|conn| {
-                conn.execute_batch("SELECT 1").map_err(|e| {
-                    rustygene_storage::StorageError {
+                conn.execute_batch("SELECT 1")
+                    .map_err(|e| rustygene_storage::StorageError {
                         code: rustygene_storage::StorageErrorCode::Backend,
                         message: format!("readiness check failed: {e}"),
-                    }
-                })
+                    })
             })
             .map_err(|err| ApiError::Unavailable {
                 message: format!("database not ready: {}", err.message),
@@ -588,4 +587,3 @@ async fn ready_handler(
 
     Ok(Json(serde_json::json!({ "status": "ready" })))
 }
-

@@ -17,7 +17,7 @@ use rustygene_storage::{
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::models::persons::{
     AssertionValueResponse, CreateAssertionRequest, CreatePersonRequest, CreatedPersonResponse,
     FamilySummaryResponse, GenderAssertionResponse, PersonDetailResponse, PersonListResponse,
@@ -85,9 +85,10 @@ async fn list_persons(
 
     // Use a single SQL query to fetch persons with aggregated assertion counts and
     // birth/death years, avoiding N+1 queries for each person.
-    let backend = state.sqlite_backend.clone().ok_or_else(|| {
-        ApiError::internal("list_persons requires sqlite backend")
-    })?;
+    let backend = state
+        .sqlite_backend
+        .clone()
+        .ok_or_else(|| ApiError::internal("list_persons requires sqlite backend"))?;
 
     // Push WHERE / ORDER BY / LIMIT / OFFSET into SQL using indexed generated columns.
     let sort_field = query.sort.as_deref().unwrap_or("name");
@@ -188,7 +189,9 @@ async fn list_persons(
             .and_then(|v: serde_json::Value| v.as_object().cloned())
             .map(|obj: serde_json::Map<String, serde_json::Value>| {
                 obj.into_iter()
-                    .filter_map(|(k, v): (String, serde_json::Value)| v.as_u64().map(|n| (k, n as usize)))
+                    .filter_map(|(k, v): (String, serde_json::Value)| {
+                        v.as_u64().map(|n| (k, n as usize))
+                    })
                     .collect()
             })
             .unwrap_or_default();
@@ -513,7 +516,9 @@ async fn create_person_assertion(
 ) -> Result<impl IntoResponse, ApiError> {
     if request.field.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Assertion field must not be empty. Provide a non-empty string for the field name.".to_string(),
+            message:
+                "Assertion field must not be empty. Provide a non-empty string for the field name."
+                    .to_string(),
             details: Some(serde_json::json!({ "field": request.field })),
         });
     }
@@ -696,19 +701,19 @@ async fn get_person_families(
     Ok(Json(response))
 }
 
-
-
 fn validate_create_person_request(request: &CreatePersonRequest) -> Result<(), ApiError> {
     if request.given_names.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Creation request is missing 'given_names'. Provide at least one given name.".to_string(),
+            message: "Creation request is missing 'given_names'. Provide at least one given name."
+                .to_string(),
             details: Some(serde_json::json!({ "field": "given_names" })),
         });
     }
 
     if request.surnames.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Creation request is missing 'surnames'. Provide at least one surname.".to_string(),
+            message: "Creation request is missing 'surnames'. Provide at least one surname."
+                .to_string(),
             details: Some(serde_json::json!({ "field": "surnames" })),
         });
     }

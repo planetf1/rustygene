@@ -9,7 +9,7 @@ use rustygene_storage::{StorageError, StorageErrorCode};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -81,9 +81,10 @@ async fn update_assertion_confidence(
     assertion_id: EntityId,
     confidence: f64,
 ) -> Result<(), ApiError> {
-    let backend = state.sqlite_backend.clone().ok_or_else(|| {
-        ApiError::internal("assertion updates require sqlite backend")
-    })?;
+    let backend = state
+        .sqlite_backend
+        .clone()
+        .ok_or_else(|| ApiError::internal("assertion updates require sqlite backend"))?;
 
     backend.with_connection(|conn: &mut rusqlite::Connection| {
         let tx = conn
@@ -117,9 +118,10 @@ async fn set_assertion_preferred(
     assertion_id: EntityId,
     preferred: bool,
 ) -> Result<(), ApiError> {
-    let backend = state.sqlite_backend.clone().ok_or_else(|| {
-        ApiError::internal("assertion updates require sqlite backend")
-    })?;
+    let backend = state
+        .sqlite_backend
+        .clone()
+        .ok_or_else(|| ApiError::internal("assertion updates require sqlite backend"))?;
 
     backend.with_connection(|conn: &mut rusqlite::Connection| {
         let tx = conn
@@ -167,8 +169,6 @@ async fn set_assertion_preferred(
 
     Ok(())
 }
-
-
 
 fn parse_status(raw: &str) -> Result<AssertionStatus, ApiError> {
     match raw.trim().to_ascii_lowercase().as_str() {

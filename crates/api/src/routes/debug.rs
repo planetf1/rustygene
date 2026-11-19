@@ -211,7 +211,7 @@ async fn debug_metrics(
         (rows, total)
     };
 
-    routes.sort_by(|a, b| b.request_count.cmp(&a.request_count));
+    routes.sort_by_key(|entry| std::cmp::Reverse(entry.request_count));
     let jobs = state.import_jobs.read().await;
     let import_jobs = jobs.values().fold(
         ImportJobCounts {

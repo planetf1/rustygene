@@ -9,7 +9,7 @@ use rustygene_storage::{Pagination, ResearchLogFilter};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -400,9 +400,10 @@ async fn update_entry(
     }
 
     // no update method in Storage trait yet; replace row atomically in sqlite backend
-    let backend = state.sqlite_backend.clone().ok_or_else(|| {
-        ApiError::internal("research-log update requires sqlite backend")
-    })?;
+    let backend = state
+        .sqlite_backend
+        .clone()
+        .ok_or_else(|| ApiError::internal("research-log update requires sqlite backend"))?;
 
     backend.with_connection(|conn: &mut rusqlite::Connection| {
         let search_terms = serde_json::to_string(&entry.search_terms).map_err(|e| {
@@ -505,8 +506,6 @@ fn research_entry_to_response(entry: ResearchLogEntry) -> ResearchLogEntryRespon
         updated_at: ts,
     }
 }
-
-
 
 fn parse_research_status(raw: Option<&str>) -> Result<SearchResult, ApiError> {
     match raw.map(|v| v.trim().to_ascii_lowercase()) {

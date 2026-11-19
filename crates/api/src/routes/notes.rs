@@ -12,7 +12,7 @@ use rustygene_storage::{EntityType, JsonAssertion, Pagination};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -160,9 +160,7 @@ async fn create_note(
                 &JsonAssertion {
                     id: EntityId::new(),
                     value: serde_json::to_value(NoteRef { note_id: note.id }).map_err(|err| {
-                        ApiError::internal(format!(
-                            "serialize note_ref assertion failed: {err}"
-                        ))
+                        ApiError::internal(format!("serialize note_ref assertion failed: {err}"))
                     })?,
                     confidence: 1.0,
                     status: AssertionStatus::Confirmed,
@@ -224,9 +222,7 @@ async fn update_note(
                 &JsonAssertion {
                     id: EntityId::new(),
                     value: serde_json::to_value(NoteRef { note_id: note.id }).map_err(|err| {
-                        ApiError::internal(format!(
-                            "serialize note_ref assertion failed: {err}"
-                        ))
+                        ApiError::internal(format!("serialize note_ref assertion failed: {err}"))
                     })?,
                     confidence: 1.0,
                     status: AssertionStatus::Confirmed,
@@ -321,8 +317,6 @@ fn apply_optional_annotation_position(
         }),
     }
 }
-
-
 
 fn parse_optional_link(
     linked_entity_id: Option<EntityId>,

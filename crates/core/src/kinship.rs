@@ -85,7 +85,7 @@ pub fn compute_kinship(path: &[PathStep]) -> KinshipResult {
     } else {
         // General cousin formula: cousin degree = min(up, down) - 1, removed = |up - down|
         let cousin_degree = (up_count.min(down_count)).saturating_sub(1);
-        let times_removed = (up_count.abs_diff(down_count)).max(0);
+        let times_removed = up_count.abs_diff(down_count);
 
         if cousin_degree == 0 {
             if times_removed == 1 {

@@ -12,7 +12,7 @@ use rustygene_storage::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -233,9 +233,10 @@ async fn bulk_review(
     let reviewer = reviewer_actor_ref(request.reviewer.as_deref().unwrap_or("api"));
     let action = request.action.trim().to_ascii_lowercase();
 
-    let backend = state.sqlite_backend.clone().ok_or_else(|| {
-        ApiError::internal("bulk staging requires sqlite backend")
-    })?;
+    let backend = state
+        .sqlite_backend
+        .clone()
+        .ok_or_else(|| ApiError::internal("bulk staging requires sqlite backend"))?;
 
     backend.with_connection(|conn: &mut rusqlite::Connection| {
         let tx = conn.transaction().map_err(|e| rustygene_storage::StorageError {
@@ -468,8 +469,6 @@ async fn get_staging_proposal_by_id(
         .find(|proposal| proposal.id == proposal_id)
         .ok_or_else(|| ApiError::not_found(format!("staging proposal not found: {proposal_id}")))
 }
-
-
 
 fn parse_entity_type(raw: &str) -> Result<EntityType, ApiError> {
     match raw.trim().to_ascii_lowercase().as_str() {

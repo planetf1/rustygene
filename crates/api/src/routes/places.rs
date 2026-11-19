@@ -7,7 +7,7 @@ use rustygene_core::types::EntityId;
 use rustygene_storage::Pagination;
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -62,7 +62,9 @@ async fn create_place(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     if request.names.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Place must have at least one name. Provide a non-empty name for the location.".to_string(),
+            message:
+                "Place must have at least one name. Provide a non-empty name for the location."
+                    .to_string(),
             details: Some(serde_json::json!({ "names": request.names })),
         });
     }
@@ -101,7 +103,9 @@ async fn update_place(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if request.names.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Place must have at least one name. Provide a non-empty name for the location.".to_string(),
+            message:
+                "Place must have at least one name. Provide a non-empty name for the location."
+                    .to_string(),
             details: Some(serde_json::json!({ "names": request.names })),
         });
     }
@@ -129,5 +133,3 @@ async fn delete_place(
     state.storage.delete_place(place_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-

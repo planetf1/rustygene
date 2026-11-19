@@ -160,7 +160,11 @@ async fn person_crud_round_trip_returns_full_name_assertion_shape() {
     assert_eq!(delete_response.status(), StatusCode::NO_CONTENT);
 
     let missing_response = client
-        .get(format!("http://{}/api/v1/persons/{}", server.local_addr, EntityId::new()))
+        .get(format!(
+            "http://{}/api/v1/persons/{}",
+            server.local_addr,
+            EntityId::new()
+        ))
         .send()
         .await
         .expect("request missing person");
@@ -666,7 +670,6 @@ async fn person_assertion_confidence_update_triggers_snapshot_recompute() {
     );
 
     server.shutdown().await.ok();
-
 }
 #[tokio::test]
 async fn list_persons_sql_filter_sort_and_pagination_work() {
@@ -760,7 +763,11 @@ async fn list_persons_sql_filter_sort_and_pagination_work() {
         .json()
         .await
         .expect("parse");
-    assert_eq!(resp["total"].as_u64(), Some(6), "paged total must still be 6");
+    assert_eq!(
+        resp["total"].as_u64(),
+        Some(6),
+        "paged total must still be 6"
+    );
     assert_eq!(
         resp["items"].as_array().map(|a| a.len()),
         Some(2),
@@ -862,7 +869,11 @@ async fn list_persons_q_filter_reports_total_before_pagination() {
         .await
         .expect("parse filtered persons");
 
-    assert_eq!(resp["total"].as_u64(), Some(2), "total should be pre-pagination");
+    assert_eq!(
+        resp["total"].as_u64(),
+        Some(2),
+        "total should be pre-pagination"
+    );
     assert_eq!(
         resp["items"].as_array().map(|v| v.len()),
         Some(1),

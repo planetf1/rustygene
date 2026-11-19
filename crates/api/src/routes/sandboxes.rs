@@ -9,7 +9,7 @@ use rustygene_storage::{EntityType, Pagination, SandboxAssertionDiff};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 // ---- Request / Response types ----
@@ -92,8 +92,6 @@ pub fn router() -> Router<AppState> {
 
 // ---- Helpers ----
 
-
-
 fn parse_entity_type(raw: &str) -> Result<EntityType, ApiError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "person" => Ok(EntityType::Person),
@@ -120,8 +118,12 @@ fn parse_sandbox_status(raw: &str) -> Result<SandboxStatus, ApiError> {
         "promoted" => Ok(SandboxStatus::Promoted),
         "discarded" => Ok(SandboxStatus::Discarded),
         _ => Err(ApiError::BadRequest {
-            message: format!("Invalid sandbox status: '{raw}'. Valid statuses are: active, promoted, discarded."),
-            details: Some(serde_json::json!({ "invalid_status": raw, "allowed": ["active", "promoted", "discarded"] })),
+            message: format!(
+                "Invalid sandbox status: '{raw}'. Valid statuses are: active, promoted, discarded."
+            ),
+            details: Some(
+                serde_json::json!({ "invalid_status": raw, "allowed": ["active", "promoted", "discarded"] }),
+            ),
         }),
     }
 }

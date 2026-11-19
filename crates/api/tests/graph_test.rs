@@ -3,7 +3,6 @@ use std::time::Duration;
 
 mod common;
 
-
 use reqwest::StatusCode;
 use rusqlite::Connection;
 use rustygene_api::{start_server, AppState};

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use reqwest::StatusCode;
 use rusqlite::Connection;
-use rustygene_api::{AppState, start_server};
+use rustygene_api::{start_server, AppState};
 use rustygene_storage::run_migrations;
 use rustygene_storage::sqlite_impl::SqliteBackend;
 use serde::Deserialize;
@@ -139,9 +139,14 @@ async fn gedcom_driven_api_property_harness() {
             .send()
             .await
             .expect("submit import");
-        assert_eq!(accepted.status(), StatusCode::ACCEPTED, "fixture {file_name}");
+        assert_eq!(
+            accepted.status(),
+            StatusCode::ACCEPTED,
+            "fixture {file_name}"
+        );
 
-        let accepted_body: ImportAcceptedResponse = accepted.json().await.expect("accepted response");
+        let accepted_body: ImportAcceptedResponse =
+            accepted.json().await.expect("accepted response");
         wait_for_import_completion(&client, &base_url, &accepted_body.job_id).await;
 
         // (1) Persons count property
@@ -246,8 +251,8 @@ async fn gedcom_driven_api_property_harness() {
         // (4) Search for first up-to-3 INDI names returns at least one result.
         for term in search_terms {
             let search_resp: serde_json::Value = client
-            .get(format!("{base_url}/api/v1/search"))
-            .query(&[("q", term.as_str())])
+                .get(format!("{base_url}/api/v1/search"))
+                .query(&[("q", term.as_str())])
                 .send()
                 .await
                 .expect("search by name")

@@ -3753,7 +3753,7 @@ pub fn import_gedcom_to_sqlite(
     let media_note_lds_mapping = map_media_note_lds_with_report(&roots, &mut tag_handling_report);
     let mut places = materialize_places_from_events(&mut family_mapping.events);
     places.extend(materialize_places_from_events(&mut person_events));
-    places.sort_by(|left, right| left.id.to_string().cmp(&right.id.to_string()));
+    places.sort_by_key(|place| place.id.to_string());
     places.dedup_by_key(|place| place.id);
     let assertions = generate_import_assertions(
         import_job_id,

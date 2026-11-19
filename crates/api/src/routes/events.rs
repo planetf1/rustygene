@@ -15,7 +15,7 @@ use rustygene_core::types::{Calendar, DateValue, FuzzyDate};
 use rustygene_storage::{EntityType, JsonAssertion, Pagination};
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::models::events::{
     AddParticipantRequest, CreateEventRequest, EventDetailResponse, EventParticipantResponse,
 };
@@ -289,7 +289,9 @@ async fn create_event_assertion(
 ) -> Result<impl IntoResponse, ApiError> {
     if request.field.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Assertion field must not be empty. Provide a non-empty string for the field name.".to_string(),
+            message:
+                "Assertion field must not be empty. Provide a non-empty string for the field name."
+                    .to_string(),
             details: Some(serde_json::json!({ "field": request.field })),
         });
     }
@@ -332,8 +334,6 @@ async fn create_event_assertion(
 }
 
 // Helpers
-
-
 
 fn parse_event_type(event_type_str: &str) -> Result<EventType, ApiError> {
     match event_type_str.to_lowercase().as_str() {

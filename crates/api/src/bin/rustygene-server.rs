@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustygene_api::{AppState, start_server};
+use rustygene_api::{start_server, AppState};
 use rustygene_storage::run_migrations;
 use rustygene_storage::sqlite_impl::SqliteBackend;
 
@@ -14,9 +14,11 @@ async fn main() {
         .and_then(|v| v.parse().ok())
         .unwrap_or(3000);
 
-    let cors_origins = std::env::var("RUSTYGENE_CORS_ORIGINS")
-        .ok()
-        .map(|v| v.split(',').map(|s| s.trim().to_string()).collect::<Vec<_>>());
+    let cors_origins = std::env::var("RUSTYGENE_CORS_ORIGINS").ok().map(|v| {
+        v.split(',')
+            .map(|s| s.trim().to_string())
+            .collect::<Vec<_>>()
+    });
 
     // 2. Validate DB Path
     let Some(db_path_str) = db_path_env else {
@@ -52,12 +54,13 @@ async fn main() {
 
     // 4. Build AppState
     let backend = Arc::new(SqliteBackend::new(conn));
-    
+
     let state = if let Some(origins) = cors_origins {
         AppState::new(backend.clone(), Some(backend), port, origins)
     } else {
         AppState::with_default_cors_sqlite(backend, port)
-    }.expect("failed to build app state");
+    }
+    .expect("failed to build app state");
 
     // 5. Start Server
     let server = match start_server(state, port).await {

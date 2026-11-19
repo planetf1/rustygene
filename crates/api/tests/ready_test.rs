@@ -28,19 +28,20 @@ async fn test_ready_endpoint_503_when_no_backend() {
     // Manually build a server without a sqlite_backend
     let (shutdown_tx, shutdown_rx) = tokio::sync::oneshot::channel::<()>();
     let port = 0;
-    
+
     // We need a dummy storage for AppState construction
     let backend = Arc::new(rustygene_storage::sqlite_impl::SqliteBackend::new(
-        rusqlite::Connection::open_in_memory().unwrap()
+        rusqlite::Connection::open_in_memory().unwrap(),
     ));
-    
+
     // Create state WITHOUT the sqlite_backend Arc (passing None)
     let state = AppState::new(
         backend.clone(),
         None, // This triggers the 503 path in ready_handler
         port,
-        vec!["http://localhost".to_string()]
-    ).expect("build state");
+        vec!["http://localhost".to_string()],
+    )
+    .expect("build state");
 
     let bind_addr = std::net::SocketAddr::from(([127, 0, 0, 1], 0));
     let listener = tokio::net::TcpListener::bind(bind_addr).await.unwrap();

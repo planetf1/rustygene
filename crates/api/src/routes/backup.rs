@@ -36,9 +36,7 @@ fn require_backup_dir(state: &AppState) -> Result<PathBuf, ApiError> {
         .as_ref()
         .ok_or_else(|| ApiError::internal("no SQLite backend configured"))?;
     backend.backup_dir().ok_or_else(|| {
-        ApiError::internal(
-            "backup directory unavailable (in-memory database has no backup dir)"
-        )
+        ApiError::internal("backup directory unavailable (in-memory database has no backup dir)")
     })
 }
 
@@ -153,7 +151,9 @@ async fn delete_backup(
     let file_path = backup_dir.join(&filename);
 
     if !file_path.exists() {
-        return Err(ApiError::not_found(format!("backup '{filename}' not found")));
+        return Err(ApiError::not_found(format!(
+            "backup '{filename}' not found"
+        )));
     }
 
     tokio::fs::remove_file(&file_path)
@@ -191,8 +191,7 @@ async fn restore_backup(
         }
     }
 
-    let bytes =
-        file_bytes.ok_or_else(|| ApiError::bad_request("missing 'file' field"))?;
+    let bytes = file_bytes.ok_or_else(|| ApiError::bad_request("missing 'file' field"))?;
 
     // Write to a temp file then restore from it
     let tmp_path =

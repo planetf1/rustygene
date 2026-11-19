@@ -11,7 +11,7 @@ use rustygene_core::types::EntityId;
 use rustygene_storage::Pagination;
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::models::families::{
     CreateFamilyRequest, FamilyDetailResponse, FamilyListResponse, PartnerSummary,
 };
@@ -90,7 +90,9 @@ async fn list_families(
         let partner1 = family.partner1_id.and_then(|pid| persons.get(&pid));
         let partner2 = family.partner2_id.and_then(|pid| persons.get(&pid));
         let empty_counts = BTreeMap::new();
-        let counts = family_assertion_counts.get(&family.id).unwrap_or(&empty_counts);
+        let counts = family_assertion_counts
+            .get(&family.id)
+            .unwrap_or(&empty_counts);
 
         let detail = FamilyDetailResponse {
             id: family.id,
@@ -387,8 +389,6 @@ async fn get_family_assertions(
 }
 
 // Helpers
-
-
 
 async fn fetch_family_events(_state: &AppState, _family: &Family) -> Result<Vec<Event>, ApiError> {
     // Fetch all events, filter by participants

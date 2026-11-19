@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use rustygene_api::{AppState, start_server};
+use rustygene_api::{start_server, AppState};
 use rustygene_gedcom::import_gedcom_to_sqlite;
 use rustygene_storage::run_migrations;
 use rustygene_storage::sqlite_impl::SqliteBackend;

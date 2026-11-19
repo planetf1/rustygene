@@ -147,7 +147,8 @@ async fn search(
     let q = query.q.trim();
     if q.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Search query 'q' must not be empty. Provide a search term to find entities.".to_string(),
+            message: "Search query 'q' must not be empty. Provide a search term to find entities."
+                .to_string(),
             details: Some(serde_json::json!({ "field": "q" })),
         });
     }
@@ -175,7 +176,9 @@ async fn search(
     let offset = query.offset.unwrap_or(0) as usize;
 
     let Some(sqlite) = state.sqlite_backend.clone() else {
-        return Err(ApiError::internal("sqlite backend not available for search"));
+        return Err(ApiError::internal(
+            "sqlite backend not available for search",
+        ));
     };
 
     let fts_query = build_fts_query(q)?;
@@ -664,14 +667,21 @@ fn parse_year(raw: &str) -> Result<i32, ApiError> {
         });
     }
 
-    let year_part = token.split('-').next().ok_or_else(|| ApiError::BadRequest {
-        message: format!("Invalid date filter: '{raw}'. Expected YYYY or YYYY-MM-DD."),
-        details: Some(serde_json::json!({ "provided": raw, "expected_format": "YYYY or YYYY-MM-DD" })),
-    })?;
+    let year_part = token
+        .split('-')
+        .next()
+        .ok_or_else(|| ApiError::BadRequest {
+            message: format!("Invalid date filter: '{raw}'. Expected YYYY or YYYY-MM-DD."),
+            details: Some(
+                serde_json::json!({ "provided": raw, "expected_format": "YYYY or YYYY-MM-DD" }),
+            ),
+        })?;
 
     year_part.parse::<i32>().map_err(|_| ApiError::BadRequest {
         message: format!("Invalid date filter: '{raw}'. Expected YYYY or YYYY-MM-DD."),
-        details: Some(serde_json::json!({ "provided": raw, "expected_format": "YYYY or YYYY-MM-DD" })),
+        details: Some(
+            serde_json::json!({ "provided": raw, "expected_format": "YYYY or YYYY-MM-DD" }),
+        ),
     })
 }
 

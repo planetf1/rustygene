@@ -9,7 +9,7 @@ use rustygene_core::types::EntityId;
 use rustygene_storage::Pagination;
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -63,7 +63,9 @@ async fn create_repository(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     if request.name.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Repository name must not be empty. Provide a meaningful name for the repository.".to_string(),
+            message:
+                "Repository name must not be empty. Provide a meaningful name for the repository."
+                    .to_string(),
             details: Some(serde_json::json!({ "name": request.name })),
         });
     }
@@ -103,7 +105,9 @@ async fn update_repository(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if request.name.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Repository name must not be empty. Provide a meaningful name for the repository.".to_string(),
+            message:
+                "Repository name must not be empty. Provide a meaningful name for the repository."
+                    .to_string(),
             details: Some(serde_json::json!({ "name": request.name })),
         });
     }
@@ -130,5 +134,3 @@ async fn delete_repository(
     state.storage.delete_repository(repository_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-

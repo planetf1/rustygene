@@ -11,7 +11,7 @@ use rustygene_core::types::{DateValue, EntityId, Gender};
 use rustygene_storage::Pagination;
 use serde::Deserialize;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::models::graph::{
     AncestorTreeNode, DescendantTreeNode, NetworkEdge, NetworkGraph, NetworkNode, PathStep,
     PathWithKinship, PedigreeEdge, PedigreeGraph, PedigreeNode,
@@ -364,12 +364,12 @@ async fn get_network(
     Ok(Json(NetworkGraph { nodes, edges }))
 }
 
-
-
 fn validate_generations(generations: u32) -> Result<u32, ApiError> {
     if generations > 10 {
         return Err(ApiError::BadRequest {
-            message: format!("Generation limit exceeded (got {generations}). The maximum allowed depth is 10."),
+            message: format!(
+                "Generation limit exceeded (got {generations}). The maximum allowed depth is 10."
+            ),
             details: Some(serde_json::json!({ "generations": generations, "limit": 10 })),
         });
     }

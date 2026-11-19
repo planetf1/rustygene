@@ -335,7 +335,7 @@ async fn import_diff(
     let (format, input, file_name) = extract_import_upload(multipart).await?;
     if !matches!(format, ImportFormat::Gedcom) {
         return Err(ApiError::bad_request(
-            "import diff currently supports only GEDCOM uploads"
+            "import diff currently supports only GEDCOM uploads",
         ));
     }
 
@@ -479,9 +479,7 @@ async fn import_merge(
     Json(request): Json<ImportMergeRequest>,
 ) -> Result<(StatusCode, Json<ImportMergeResponse>), ApiError> {
     if request.selected_changes.is_empty() {
-        return Err(ApiError::bad_request(
-            "selected_changes must not be empty"
-        ));
+        return Err(ApiError::bad_request("selected_changes must not be empty"));
     }
 
     let submitted_by = request.submitted_by.as_deref().unwrap_or("import-merge");
@@ -577,8 +575,7 @@ async fn extract_import_upload(
         }
     }
 
-    let format =
-        import_format.ok_or_else(|| ApiError::bad_request("missing format field"))?;
+    let format = import_format.ok_or_else(|| ApiError::bad_request("missing format field"))?;
     let input = file_bytes.ok_or_else(|| ApiError::bad_request("missing file field"))?;
     Ok((format, input, file_name))
 }
@@ -589,7 +586,7 @@ async fn export_data(
 ) -> Result<Response, ApiError> {
     let Some(backend) = state.sqlite_backend.clone() else {
         return Err(ApiError::internal(
-            "sqlite backend not available for import/export"
+            "sqlite backend not available for import/export",
         ));
     };
 
@@ -903,9 +900,8 @@ fn export_bundle_zip(backend: &SqliteBackend) -> Result<PathBuf, ApiError> {
     zip.start_file("manifest.json", options).map_err(|err| {
         ApiError::internal(format!("failed to add manifest.json to bundle: {err}"))
     })?;
-    let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|err| {
-        ApiError::internal(format!("failed to serialize bundle manifest: {err}"))
-    })?;
+    let manifest_json = serde_json::to_vec_pretty(&manifest)
+        .map_err(|err| ApiError::internal(format!("failed to serialize bundle manifest: {err}")))?;
     zip.write_all(&manifest_json).map_err(|err| {
         ApiError::internal(format!("failed to write manifest.json to bundle: {err}"))
     })?;
@@ -932,9 +928,8 @@ async fn stream_file_response(
         .insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
     response.headers_mut().insert(
         CONTENT_DISPOSITION,
-        HeaderValue::from_str(&format!("attachment; filename=\"{file_name}\"")).map_err(|err| {
-            ApiError::internal(format!("invalid content-disposition: {err}"))
-        })?,
+        HeaderValue::from_str(&format!("attachment; filename=\"{file_name}\""))
+            .map_err(|err| ApiError::internal(format!("invalid content-disposition: {err}")))?,
     );
 
     Ok(response)

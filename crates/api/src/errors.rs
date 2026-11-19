@@ -228,16 +228,16 @@ impl From<StorageError> for ApiError {
 
 /// Centralized entity ID parsing for all route handlers.
 pub fn parse_entity_id(raw: &str) -> Result<EntityId, ApiError> {
-    Uuid::parse_str(raw).map(EntityId).map_err(|e| {
-        ApiError::BadRequest {
+    Uuid::parse_str(raw)
+        .map(EntityId)
+        .map_err(|e| ApiError::BadRequest {
             message: format!("invalid entity id: '{raw}' is not a valid UUID"),
             details: Some(serde_json::json!({
                 "input": raw,
                 "reason": e.to_string(),
                 "format": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
             })),
-        }
-    })
+        })
 }
 
 /// The inner structure of the JSON error envelope.

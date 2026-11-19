@@ -26,7 +26,7 @@ use tokio::fs as tokio_fs;
 use tokio_util::io::ReaderStream;
 use uuid::Uuid;
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -158,13 +158,10 @@ async fn upload_media(
             file_name = upload_name.to_string();
         }
 
-        let bytes = field
-            .bytes()
-            .await
-            .map_err(|err| ApiError::BadRequest {
-                message: format!("Failed to read upload bytes: {err}"),
-                details: Some(serde_json::json!({ "error": err.to_string() })),
-            })?;
+        let bytes = field.bytes().await.map_err(|err| ApiError::BadRequest {
+            message: format!("Failed to read upload bytes: {err}"),
+            details: Some(serde_json::json!({ "error": err.to_string() })),
+        })?;
         file_bytes = Some(bytes.to_vec());
     }
 
@@ -175,7 +172,10 @@ async fn upload_media(
 
     if bytes.len() > 50 * 1024 * 1024 {
         return Err(ApiError::BadRequest {
-            message: format!("Uploaded file exceeds the 50MB limit (got {} bytes).", bytes.len()),
+            message: format!(
+                "Uploaded file exceeds the 50MB limit (got {} bytes).",
+                bytes.len()
+            ),
             details: Some(serde_json::json!({ "size": bytes.len(), "limit": 50 * 1024 * 1024 })),
         });
     }
@@ -209,9 +209,8 @@ async fn upload_media(
     let extension = extension_for_mime(mime_type);
     let data_dir = resolve_data_dir();
     let content_dir = data_dir.join("media").join(&hash_hex[..2]);
-    fs::create_dir_all(&content_dir).map_err(|err| {
-        ApiError::internal(format!("failed to create media directory: {err}"))
-    })?;
+    fs::create_dir_all(&content_dir)
+        .map_err(|err| ApiError::internal(format!("failed to create media directory: {err}")))?;
 
     let file_path = content_dir.join(format!("{hash_hex}.{extension}"));
     fs::write(&file_path, &bytes)
@@ -325,7 +324,8 @@ async fn create_album(
     let name = request.name.trim();
     if name.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Album name must not be empty. Provide a non-empty string for the album name.".to_string(),
+            message: "Album name must not be empty. Provide a non-empty string for the album name."
+                .to_string(),
             details: Some(serde_json::json!({ "name": request.name })),
         });
     }
@@ -399,7 +399,8 @@ async fn add_media_tag(
     let tag = request.tag.trim();
     if tag.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Tag must not be empty. Provide a non-empty string for the tag name.".to_string(),
+            message: "Tag must not be empty. Provide a non-empty string for the tag name."
+                .to_string(),
             details: Some(serde_json::json!({ "tag": request.tag })),
         });
     }
@@ -438,7 +439,9 @@ async fn remove_media_tag(
     let target = tag.trim().to_ascii_lowercase();
     if target.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Tag must not be empty. Provide a non-empty string for the tag name to remove.".to_string(),
+            message:
+                "Tag must not be empty. Provide a non-empty string for the tag name to remove."
+                    .to_string(),
             details: Some(serde_json::json!({ "tag": tag })),
         });
     }
@@ -499,7 +502,8 @@ async fn update_media_text(
 
     if text.is_empty() {
         return Err(ApiError::BadRequest {
-            message: "OCR text must not be empty. Provide non-empty text for the media record.".to_string(),
+            message: "OCR text must not be empty. Provide non-empty text for the media record."
+                .to_string(),
             details: Some(serde_json::json!({ "text": request.text })),
         });
     }
@@ -539,11 +543,14 @@ async fn get_thumbnail(
     let input = fs::read(&media.file_path)
         .map_err(|err| ApiError::internal(format!("failed to read media file: {err}")))?;
 
-    let image = image::load_from_memory(&input).map_err(|err| {
-        ApiError::BadRequest {
-            message: format!("Thumbnail generation only supported for image media (got {}).", media.mime_type),
-            details: Some(serde_json::json!({ "mime_type": media.mime_type, "error": err.to_string() })),
-        }
+    let image = image::load_from_memory(&input).map_err(|err| ApiError::BadRequest {
+        message: format!(
+            "Thumbnail generation only supported for image media (got {}).",
+            media.mime_type
+        ),
+        details: Some(
+            serde_json::json!({ "mime_type": media.mime_type, "error": err.to_string() }),
+        ),
     })?;
 
     let thumb = image.thumbnail(400, 400);
@@ -553,9 +560,8 @@ async fn get_thumbnail(
         .map_err(|err| ApiError::internal(format!("failed to encode thumbnail: {err}")))?;
 
     let temp_path = std::env::temp_dir().join(format!("rustygene-thumb-{}.jpg", media.id));
-    fs::write(&temp_path, &out).map_err(|err| {
-        ApiError::internal(format!("failed to write thumbnail temp file: {err}"))
-    })?;
+    fs::write(&temp_path, &out)
+        .map_err(|err| ApiError::internal(format!("failed to write thumbnail temp file: {err}")))?;
 
     stream_file(temp_path, "image/jpeg", &format!("thumb-{}.jpg", media.id)).await
 }
@@ -618,9 +624,8 @@ async fn delete_media_record(
     let media = state.storage.get_media(media_id).await?;
 
     if Path::new(&media.file_path).exists() {
-        fs::remove_file(&media.file_path).map_err(|err| {
-            ApiError::internal(format!("failed to delete media file: {err}"))
-        })?;
+        fs::remove_file(&media.file_path)
+            .map_err(|err| ApiError::internal(format!("failed to delete media file: {err}")))?;
     }
 
     if let Some(thumb_path) = media.thumbnail_path {
@@ -946,7 +951,9 @@ async fn resolve_entity_type(
         return Ok(EntityType::LdsOrdinance);
     }
 
-    Err(ApiError::not_found(format!("entity not found: {entity_id}")))
+    Err(ApiError::not_found(format!(
+        "entity not found: {entity_id}"
+    )))
 }
 
 async fn display_name_for_entity(
@@ -1190,8 +1197,6 @@ fn resolve_data_dir() -> PathBuf {
         .join(".rustygene")
 }
 
-
-
 fn image_dimensions(bytes: &[u8]) -> Option<DimensionsPx> {
     image::load_from_memory(bytes).ok().map(|img| DimensionsPx {
         width: img.width(),
@@ -1256,9 +1261,8 @@ async fn stream_file(path: PathBuf, mime: &str, file_name: &str) -> Result<Respo
     );
     response.headers_mut().insert(
         CONTENT_DISPOSITION,
-        HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file_name)).map_err(
-            |err| ApiError::internal(format!("invalid content-disposition: {err}")),
-        )?,
+        HeaderValue::from_str(&format!("attachment; filename=\"{}\"", file_name))
+            .map_err(|err| ApiError::internal(format!("invalid content-disposition: {err}")))?,
     );
 
     Ok(response)

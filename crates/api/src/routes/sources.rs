@@ -9,7 +9,7 @@ use rustygene_core::types::EntityId;
 use rustygene_storage::Pagination;
 use serde::{Deserialize, Serialize};
 
-use crate::errors::{ApiError, parse_entity_id};
+use crate::errors::{parse_entity_id, ApiError};
 use crate::AppState;
 
 #[derive(Debug, Deserialize)]
@@ -81,7 +81,8 @@ async fn create_source(
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
     if request.title.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Source title must not be empty. Provide a meaningful title for the source.".to_string(),
+            message: "Source title must not be empty. Provide a meaningful title for the source."
+                .to_string(),
             details: Some(serde_json::json!({ "title": request.title })),
         });
     }
@@ -156,7 +157,8 @@ async fn update_source(
 ) -> Result<Json<serde_json::Value>, ApiError> {
     if request.title.trim().is_empty() {
         return Err(ApiError::BadRequest {
-            message: "Source title must not be empty. Provide a meaningful title for the source.".to_string(),
+            message: "Source title must not be empty. Provide a meaningful title for the source."
+                .to_string(),
             details: Some(serde_json::json!({ "title": request.title })),
         });
     }
@@ -191,5 +193,3 @@ async fn delete_source(
     state.storage.delete_source(source_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
-
-
