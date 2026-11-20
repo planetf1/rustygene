@@ -106,6 +106,7 @@ applies the assertion to the entity with the citation attached.
 | `wikidata`   | Tree    | Wikidata SPARQL (people + places, worldwide incl. USA) | free, no key | always on (live) |
 | `postcodes`  | Places  | postcodes.io (UK postcode lookup + place search) | free, no key, rate-limited | always on (live) |
 | `usgs`       | Places  | USGS GNIS / National Map Gazetteer (USA place names → county/state/lat-long) | free, no key | always on (live) |
+| `familysearch` | Tree  | FamilySearch tree person search (birth/death date+place) | free API key, rate-limited | `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY=<key>` (else shows as disabled placeholder) |
 
 Disable individual connectors with a comma-separated list, e.g.
 `RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
@@ -143,7 +144,7 @@ only a one-off (one relative) and is covered by the INSEE décès file.
 | Priority | Source | What it gives | Access |
 |----------|--------|---------------|--------|
 | 1 | FreeBMD / FreeCEN / FreeREG (sidecar index, built above) | UK&I civil BMD indexes 1837–1983 | free CSV download |
-| 2 | WikiTree API | shared tree, hints, profiles | free with account |
+| 2 | FamilySearch tree API (**built**, keyed) + WikiTree API | shared-tree person records, hints, profiles | free key / free with account |
 | 3 | Wikidata SPARQL (built) | notable people, places | free |
 | 4 | The National Archives Discovery API | UK archive catalogue references | free API key (`RUSTYGENE_CONNECTOR_TNA_KEY`) |
 | 5 | postcodes.io (built) + ONS Postcode Directory | UK place/postcode resolution | free |
@@ -154,10 +155,11 @@ only a one-off (one relative) and is covered by the INSEE décès file.
 | Priority | Source | What it gives | Access |
 |----------|--------|---------------|--------|
 | 1 | USGS GNIS via The National Map Gazetteer (**built**, `usgs`) | USA place names → county, state, lat/long | free, no key (ArcGIS REST) |
-| 2 | Wikidata SPARQL (built) | notable US people/places | free |
-| 3 | Census Bureau API (incl. the public-domain **1940 census**) | US census person records | free API key (`api.data.gov` signup) |
-| 4 | NARA Catalog API | US federal archive/holdings references (incl. census schedules, military) | free API key (`api.data.gov` signup) |
-| 5 | Library of Congress — Chronicling America / loc.gov APIs | US newspapers & photo collections | free, key optional |
+| 2 | FamilySearch tree API (**built**, keyed) — worldwide, strong US coverage | US person records in the shared tree | free API key |
+| 3 | Wikidata SPARQL (built) | notable US people/places | free |
+| 4 | Census Bureau API (incl. the public-domain **1940 census**) | US census person records | free API key (`api.data.gov` signup) |
+| 5 | NARA Catalog API | US federal archive/holdings references (incl. census schedules, military) | free API key (`api.data.gov` signup) |
+| 6 | Library of Congress — Chronicling America / loc.gov APIs | US newspapers & photo collections | free, key optional |
 
 ### France (one-off)
 

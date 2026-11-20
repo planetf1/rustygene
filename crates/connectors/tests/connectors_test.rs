@@ -4,6 +4,7 @@
 
 use std::path::PathBuf;
 
+use rustygene_connectors::familysearch::FamilySearchConnector;
 use rustygene_connectors::freeuk::{build_index, FreeUkIndexConnector};
 use rustygene_connectors::postcodes::PostcodesIoConnector;
 use rustygene_connectors::usgs::UsgsGnisConnector;
@@ -175,6 +176,50 @@ async fn usgs_place_search_uses_fixture_and_filters_country() {
         .await
         .unwrap();
     assert!(hits.is_empty());
+}
+
+#[tokio::test]
+async fn familysearch_person_search_uses_fixture_and_suggests() {
+    let transport = Transport::Fixture(fixtures_dir().join("familysearch"));
+    let conn = FamilySearchConnector::new("fixture-key".to_string(), transport);
+    let hits = conn
+        .search_person(&PersonQuery {
+            given_names: Some("John Fitzgerald".to_string()),
+            surname: "Kennedy".to_string(),
+            year: Some(1917),
+            event: Some("birth".to_string()),
+            place: Some("Brookline".to_string()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 2);
+    // Best hit: exact surname+year+place → JFK, sorted first.
+    let hit = &hits[0];
+    assert_eq!(hit.external_id, "KWJY-Q4L");
+    assert!(hit.score > 0.8);
+    assert!(hit
+        .url
+        .as_deref()
+        .unwrap_or("")
+        .contains("tree/person/KWJY-Q4L"));
+    let fields: Vec<&str> = hit
+        .suggested_assertions
+        .iter()
+        .map(|s| s.field.as_str())
+        .collect();
+    for expected in [
+        "name",
+        "birth_date",
+        "birth_place",
+        "death_date",
+        "death_place",
+    ] {
+        assert!(fields.contains(&expected), "missing suggestion {expected}");
+    }
+    assert!(hit
+        .suggested_assertions
+        .iter()
+        .all(|s| s.confidence < 1.0 && s.confidence > 0.0));
 }
 
 #[test]

@@ -1,0 +1,26 @@
+{
+  "persons": [
+    {
+      "id": "KWJY-Q4L",
+      "gender": { "type": "http://gedcom.org/v1/Male" },
+      "display": {
+        "name": "John Fitzgerald Kennedy",
+        "birthDate": "29 May 1917",
+        "birthPlace": "Brookline, Norfolk, Massachusetts, United States",
+        "deathDate": "22 Nov 1963",
+        "deathPlace": "Dallas, Dallas, Texas, United States"
+      }
+    },
+    {
+      "id": "KW9V-7P3",
+      "gender": { "type": "http://gedcom.org/v1/Male" },
+      "display": {
+        "name": "Joseph Patrick Kennedy",
+        "birthDate": "6 Sep 1888",
+        "birthPlace": "Boston, Suffolk, Massachusetts, United States",
+        "deathDate": "16 Nov 1969",
+        "deathPlace": "Hyannis Port, Barnstable, Massachusetts, United States"
+      }
+    }
+  ]
+}

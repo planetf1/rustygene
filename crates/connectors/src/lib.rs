@@ -15,6 +15,7 @@
 //!   so the test suite runs offline;
 //! - credentials come from `RUSTYGENE_CONNECTOR_*` env vars, never code.
 
+pub mod familysearch;
 pub mod freeuk;
 pub mod postcodes;
 pub mod scoring;
@@ -31,6 +32,7 @@ use serde::{Deserialize, Serialize};
 // when hits are staged; re-export so API code can stay in one namespace.
 pub use rustygene_core;
 
+pub use familysearch::FamilySearchConnector;
 pub use freeuk::FreeUkIndexConnector;
 pub use postcodes::PostcodesIoConnector;
 pub use usgs::UsgsGnisConnector;
@@ -127,6 +129,8 @@ pub enum ConnectorError {
     Http(String),
     /// Connector misconfigured (missing key/path).
     Config(String),
+    /// Authentication with the external service failed.
+    Auth(String),
     Backend(String),
 }
 
@@ -136,6 +140,7 @@ impl std::fmt::Display for ConnectorError {
             Self::Disabled(m) => write!(f, "connector disabled: {m}"),
             Self::Http(m) => write!(f, "http error: {m}"),
             Self::Config(m) => write!(f, "connector config error: {m}"),
+            Self::Auth(m) => write!(f, "auth error: {m}"),
             Self::Backend(m) => write!(f, "backend error: {m}"),
         }
     }
@@ -164,49 +169,103 @@ impl Transport {
     /// GET a URL and parse JSON. In Fixture mode the body is read from
     /// `<dir>/<sanitized-url>.json`.
     pub async fn get_json(&self, url: &str) -> Result<serde_json::Value, ConnectorError> {
+        self.get_json_headers(url, &[]).await
+    }
+
+    /// GET with extra headers (e.g. `Authorization: Bearer …`). In Fixture
+    /// mode headers are ignored and the fixture file is used as-is.
+    pub async fn get_json_headers(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+    ) -> Result<serde_json::Value, ConnectorError> {
         match self {
             Self::Live(client) => {
-                let resp = client
-                    .get(url)
+                let mut req = client.get(url);
+                for (k, v) in headers {
+                    req = req.header(*k, *v);
+                }
+                let resp = req
                     .send()
                     .await
                     .map_err(|e| ConnectorError::Http(format!("GET {url}: {e}")))?;
-                let status = resp.status();
-                let body = resp
-                    .text()
-                    .await
-                    .map_err(|e| ConnectorError::Http(format!("GET {url}: {e}")))?;
-                if !status.is_success() {
-                    return Err(ConnectorError::Http(format!(
-                        "GET {url}: HTTP {status}: {}",
-                        &body[..body.len().min(200)]
-                    )));
-                }
-                serde_json::from_str(&body)
-                    .map_err(|e| ConnectorError::Http(format!("GET {url}: bad json: {e}")))
+                Self::read_json(resp, url).await
             }
-            Self::Fixture(dir) => {
-                let name = sanitize_filename(url);
-                let path = dir.join(format!("{name}.json"));
-                // Fallback: a single __default__.json serves any URL in that dir
-                // (one fixture per connector per test dir).
-                let path = if path.exists() {
-                    path
-                } else {
-                    let fallback = dir.join("__default__.json");
-                    if fallback.exists() {
-                        fallback
-                    } else {
-                        path
-                    }
-                };
-                let body = std::fs::read_to_string(&path).map_err(|e| {
-                    ConnectorError::Http(format!("fixture missing for {url} ({path:?}): {e}"))
-                })?;
-                serde_json::from_str(&body)
-                    .map_err(|e| ConnectorError::Http(format!("fixture {path:?}: bad json: {e}")))
-            }
+            Self::Fixture(_) => self.fixture_body(url),
         }
+    }
+
+    /// POST `application/x-www-form-urlencoded` (OAuth client-credentials
+    /// style) and parse JSON. In Fixture mode a canned token response is
+    /// returned so keyed connectors stay offline-testable.
+    pub async fn post_form_json(
+        &self,
+        url: &str,
+        form: &[(String, String)],
+        basic_auth: Option<(&str, &str)>,
+    ) -> Result<serde_json::Value, ConnectorError> {
+        match self {
+            Self::Live(client) => {
+                let mut req = client.post(url).form(form);
+                if let Some((u, p)) = basic_auth {
+                    req = req.basic_auth(u, Some(p));
+                }
+                let resp = req
+                    .send()
+                    .await
+                    .map_err(|e| ConnectorError::Http(format!("POST {url}: {e}")))?;
+                Self::read_json(resp, url).await
+            }
+            Self::Fixture(_) => Ok(serde_json::json!({
+                "access_token": "fixture-access-token",
+                "token_type": "Bearer",
+                "expires_in": 86400
+            })),
+        }
+    }
+
+    async fn read_json(
+        resp: reqwest::Response,
+        url: &str,
+    ) -> Result<serde_json::Value, ConnectorError> {
+        let status = resp.status();
+        let body = resp
+            .text()
+            .await
+            .map_err(|e| ConnectorError::Http(format!("GET {url}: {e}")))?;
+        if !status.is_success() {
+            return Err(ConnectorError::Http(format!(
+                "GET {url}: HTTP {status}: {}",
+                &body[..body.len().min(200)]
+            )));
+        }
+        serde_json::from_str(&body)
+            .map_err(|e| ConnectorError::Http(format!("GET {url}: bad json: {e}")))
+    }
+
+    fn fixture_body(&self, url: &str) -> Result<serde_json::Value, ConnectorError> {
+        let Self::Fixture(dir) = self else {
+            unreachable!("fixture_body only called in Fixture mode");
+        };
+        let name = sanitize_filename(url);
+        let path = dir.join(format!("{name}.json"));
+        // Fallback: a single __default__.json serves any URL in that dir
+        // (one fixture per connector per test dir).
+        let path = if path.exists() {
+            path
+        } else {
+            let fallback = dir.join("__default__.json");
+            if fallback.exists() {
+                fallback
+            } else {
+                path
+            }
+        };
+        let body = std::fs::read_to_string(&path).map_err(|e| {
+            ConnectorError::Http(format!("fixture missing for {url} ({path:?}): {e}"))
+        })?;
+        serde_json::from_str(&body)
+            .map_err(|e| ConnectorError::Http(format!("fixture {path:?}: bad json: {e}")))
     }
 }
 
@@ -283,7 +342,18 @@ impl ConnectorRegistry {
         connectors.push(Arc::new(PostcodesIoConnector::new(transport.clone())));
 
         // USGS GNIS — no key required (USA place names).
-        connectors.push(Arc::new(UsgsGnisConnector::new(transport)));
+        connectors.push(Arc::new(UsgsGnisConnector::new(transport.clone())));
+
+        // FamilySearch tree search — free API key from developers.familysearch.org.
+        match std::env::var("RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY") {
+            Ok(key) if !key.trim().is_empty() => connectors.push(Arc::new(
+                FamilySearchConnector::new(key.trim().to_string(), transport.clone()),
+            )),
+            _ => connectors.push(Arc::new(familysearch::DisabledFamilySearch::new(
+                "set RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY (free key from developers.familysearch.org)"
+                    .to_string(),
+            ))),
+        }
 
         // Optional keyed connectors can be added here as they are built
         // (e.g. RUSTYGENE_CONNECTOR_TNA_KEY for TNA Discovery).
