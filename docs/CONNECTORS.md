@@ -153,6 +153,7 @@ applies the assertion to the entity with the citation attached.
 | `usgs`       | Places  | USGS GNIS / National Map Gazetteer (USA place names → county/state/lat-long) | free, no key | always on (live) |
 | `nominatim`  | Places  | OpenStreetMap Nominatim (worldwide place search → lat/long, OSM link) | free, no key, 1 req/s policy | always on (live) |
 | `familysearch` | Tree  | FamilySearch tree person search (birth/death date+place) | free API key, rate-limited | `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY=<key>` (else shows as disabled placeholder) |
+| `wikitree`   | Tree    | WikiTree person search — millions of profiles incl. ordinary people, strong UK/US | free appId (read-only API, no secret), rate-limited | `RUSTYGENE_CONNECTOR_WIKITREE_APP_ID=<appId>` / Settings (else disabled placeholder) |
 
 ## Configuration: Settings UI + config file
 
@@ -163,6 +164,7 @@ location with `RUSTYGENE_CONFIG`), written with **0600** permissions:
 {
   "connectors": {
     "familysearch_key": "…",
+    "wikitree_app_id": "myAppId",
     "freeuk_index": "/home/you/.rustygene/freeuk-index.db",
     "disabled": ["usgs"]
   }
@@ -174,8 +176,8 @@ location with `RUSTYGENE_CONFIG`), written with **0600** permissions:
   `GET`/`PUT /api/v1/connectors/config`. API responses are **masked** — key
   values are never returned.
 - Environment variables still work and **win over the file**:
-  `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY`, `RUSTYGENE_CONNECTOR_FREEUK_INDEX`,
-  `RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
+  `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY`, `RUSTYGENE_CONNECTOR_WIKITREE_APP_ID`,
+  `RUSTYGENE_CONNECTOR_FREEUK_INDEX`, `RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
 - After a config change the registry is rebuilt immediately (no restart).
 
 ### Free* sidecar index (`freeuk`)
@@ -211,7 +213,7 @@ only a one-off (one relative) and is covered by the INSEE décès file.
 | Priority | Source | What it gives | Access |
 |----------|--------|---------------|--------|
 | 1 | FreeBMD / FreeCEN / FreeREG (sidecar index, built above) | UK&I civil BMD indexes 1837–1983 | free CSV download |
-| 2 | FamilySearch tree API (**built**, keyed) + WikiTree API | shared-tree person records, hints, profiles | free key / free with account |
+| 2 | FamilySearch tree API (**built**, keyed) + WikiTree API (**built**, free appId) | shared-tree person records, hints, profiles incl. ordinary people | free key / free appId |
 | 3 | Wikidata SPARQL (built) | notable people, places | free |
 | 4 | The National Archives Discovery API | UK archive catalogue references | free API key (`RUSTYGENE_CONNECTOR_TNA_KEY`) |
 | 5 | postcodes.io (built) + ONS Postcode Directory | UK place/postcode resolution | free |

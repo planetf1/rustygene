@@ -10,6 +10,7 @@ use rustygene_connectors::nominatim::NominatimConnector;
 use rustygene_connectors::postcodes::PostcodesIoConnector;
 use rustygene_connectors::usgs::UsgsGnisConnector;
 use rustygene_connectors::wikidata::WikidataConnector;
+use rustygene_connectors::wikitree::WikiTreeConnector;
 use rustygene_connectors::{Connector, ConnectorRegistry, PersonQuery, PlaceQuery, Transport};
 
 fn fixtures_dir() -> PathBuf {
@@ -265,6 +266,44 @@ async fn nominatim_place_search_uses_fixture_and_country_filter() {
         .as_deref()
         .unwrap_or("")
         .contains("openstreetmap.org/relation/"));
+}
+
+#[tokio::test]
+async fn wikitree_person_search_uses_fixture_and_suggests() {
+    let transport = Transport::Fixture(fixtures_dir().join("wikitree"));
+    let conn = WikiTreeConnector::new("fixture-app".to_string(), transport);
+    let hits = conn
+        .search_person(&PersonQuery {
+            given_names: Some("John Fitzgerald".to_string()),
+            surname: "Kennedy".to_string(),
+            year: Some(1917),
+            event: Some("birth".to_string()),
+            place: Some("Brookline".to_string()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 2);
+    let hit = &hits[0];
+    assert_eq!(hit.external_id, "Kennedy-4242");
+    assert!(hit
+        .url
+        .as_deref()
+        .unwrap_or("")
+        .contains("wikitree.com/wiki/Kennedy-4242"));
+    let fields: Vec<&str> = hit
+        .suggested_assertions
+        .iter()
+        .map(|s| s.field.as_str())
+        .collect();
+    for expected in [
+        "name",
+        "birth_date",
+        "birth_place",
+        "death_date",
+        "death_place",
+    ] {
+        assert!(fields.contains(&expected), "missing suggestion {expected}");
+    }
 }
 
 #[test]

@@ -15,6 +15,8 @@
     path: string;
     familysearch_key_set: boolean;
     familysearch_key_source: 'env' | 'file' | 'none';
+    wikitree_app_id_set: boolean;
+    wikitree_app_id_source: 'env' | 'file' | 'none';
     freeuk_index: string | null;
     freeuk_index_source: 'env' | 'file' | 'none';
     disabled: string[];
@@ -30,6 +32,8 @@
   // Form fields. Empty key/path input = leave unchanged; tick "clear" to remove.
   let keyInput = '';
   let clearKey = false;
+  let wikitreeInput = '';
+  let clearWikitree = false;
   let freeukInput = '';
   let clearFreeuk = false;
   let disabledSelection = new Set<string>();
@@ -41,6 +45,8 @@
       config = await api.get<ConnectorConfigResponse>('/api/v1/connectors/config');
       keyInput = '';
       clearKey = false;
+      wikitreeInput = '';
+      clearWikitree = false;
       freeukInput = config.freeuk_index ?? '';
       clearFreeuk = false;
       disabledSelection = new Set(config.disabled);
@@ -72,6 +78,11 @@
       } else if (keyInput.trim() !== '') {
         body.familysearch_key = keyInput.trim();
       }
+      if (clearWikitree) {
+        body.wikitree_app_id = null;
+      } else if (wikitreeInput.trim() !== '') {
+        body.wikitree_app_id = wikitreeInput.trim();
+      }
       if (clearFreeuk) {
         body.freeuk_index = null;
       } else if (freeukInput.trim() !== '' && freeukInput.trim() !== (config?.freeuk_index ?? '')) {
@@ -80,6 +91,8 @@
       config = await api.put<ConnectorConfigResponse>('/api/v1/connectors/config', body);
       keyInput = '';
       clearKey = false;
+      wikitreeInput = '';
+      clearWikitree = false;
       freeukInput = config.freeuk_index ?? '';
       clearFreeuk = false;
       message = 'Saved. Connectors reloaded.';
@@ -153,6 +166,20 @@
       <label class="checkbox-row">
         <input type="checkbox" bind:checked={clearKey} />
         clear stored key
+      </label>
+
+      <label>
+        WikiTree app ID
+        <span class="muted">
+          {config?.wikitree_app_id_set
+            ? `set (via ${config.wikitree_app_id_source}) — free registration at wikitree.com; read-only API needs no secret`
+            : 'not set — free appId from wikitree.com (ordinary-people profiles, strong UK/US)'}
+        </span>
+        <input type="text" bind:value={wikitreeInput} placeholder="your appId" autocomplete="off" />
+      </label>
+      <label class="checkbox-row">
+        <input type="checkbox" bind:checked={clearWikitree} />
+        clear stored app ID
       </label>
 
       <label>

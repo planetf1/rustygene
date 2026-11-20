@@ -53,10 +53,16 @@ fn masked_config(state: &AppState) -> Result<serde_json::Value, ApiError> {
         .ok()
         .filter(|p| !p.trim().is_empty())
         .is_some();
+    let env_wt = std::env::var("RUSTYGENE_CONNECTOR_WIKITREE_APP_ID")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .is_some();
     Ok(serde_json::json!({
         "path": state.config_path,
         "familysearch_key_set": file.connectors.familysearch_key.is_some() || env_key,
         "familysearch_key_source": if env_key { "env" } else if file.connectors.familysearch_key.is_some() { "file" } else { "none" },
+        "wikitree_app_id_set": file.connectors.wikitree_app_id.is_some() || env_wt,
+        "wikitree_app_id_source": if env_wt { "env" } else if file.connectors.wikitree_app_id.is_some() { "file" } else { "none" },
         "freeuk_index": file.connectors.freeuk_index,
         "freeuk_index_source": if env_index { "env" } else if file.connectors.freeuk_index.is_some() { "file" } else { "none" },
         "disabled": file.connectors.disabled,
@@ -93,6 +99,9 @@ async fn update_config(
         .map_err(|e| ApiError::internal(format!("load config: {e}")))?;
     if let Some(v) = body.get("familysearch_key") {
         apply_update(&mut file.connectors.familysearch_key, v)?;
+    }
+    if let Some(v) = body.get("wikitree_app_id") {
+        apply_update(&mut file.connectors.wikitree_app_id, v)?;
     }
     if let Some(v) = body.get("freeuk_index") {
         apply_update(&mut file.connectors.freeuk_index, v)?;

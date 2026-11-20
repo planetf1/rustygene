@@ -23,6 +23,7 @@ pub mod postcodes;
 pub mod scoring;
 pub mod usgs;
 pub mod wikidata;
+pub mod wikitree;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -41,6 +42,7 @@ pub use nominatim::NominatimConnector;
 pub use postcodes::PostcodesIoConnector;
 pub use usgs::UsgsGnisConnector;
 pub use wikidata::WikidataConnector;
+pub use wikitree::WikiTreeConnector;
 
 /// What kind of data a connector serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -375,6 +377,10 @@ impl ConnectorRegistry {
             .ok()
             .filter(|p| !p.trim().is_empty())
             .or(cfg.freeuk_index);
+        let wikitree_app_id = std::env::var("RUSTYGENE_CONNECTOR_WIKITREE_APP_ID")
+            .ok()
+            .filter(|k| !k.trim().is_empty())
+            .or(cfg.wikitree_app_id);
         let disabled = match std::env::var("RUSTYGENE_CONNECTORS_DISABLED") {
             Ok(v) => v
                 .split(',')
@@ -383,7 +389,13 @@ impl ConnectorRegistry {
                 .collect(),
             Err(_) => cfg.disabled,
         };
-        Self::build(transport, familysearch_key, freeuk_index, disabled)
+        Self::build(
+            transport,
+            familysearch_key,
+            wikitree_app_id,
+            freeuk_index,
+            disabled,
+        )
     }
 
     /// Env-only build (used by tests, which must not read the real config file).
@@ -394,13 +406,22 @@ impl ConnectorRegistry {
         let freeuk_index = std::env::var("RUSTYGENE_CONNECTOR_FREEUK_INDEX")
             .ok()
             .filter(|p| !p.trim().is_empty());
+        let wikitree_app_id = std::env::var("RUSTYGENE_CONNECTOR_WIKITREE_APP_ID")
+            .ok()
+            .filter(|k| !k.trim().is_empty());
         let disabled = std::env::var("RUSTYGENE_CONNECTORS_DISABLED")
             .unwrap_or_default()
             .split(',')
             .map(|s| s.trim().to_lowercase())
             .filter(|s| !s.is_empty())
             .collect();
-        Self::build(transport, familysearch_key, freeuk_index, disabled)
+        Self::build(
+            transport,
+            familysearch_key,
+            wikitree_app_id,
+            freeuk_index,
+            disabled,
+        )
     }
 
     /// Build from an explicit config (used by `from_env` after merging the
@@ -409,6 +430,7 @@ impl ConnectorRegistry {
         Self::build(
             transport,
             cfg.familysearch_key.clone(),
+            cfg.wikitree_app_id.clone(),
             cfg.freeuk_index.clone(),
             cfg.disabled.clone(),
         )
@@ -417,6 +439,7 @@ impl ConnectorRegistry {
     fn build(
         transport: Transport,
         familysearch_key: Option<String>,
+        wikitree_app_id: Option<String>,
         freeuk_index: Option<String>,
         disabled: Vec<String>,
     ) -> Self {
@@ -453,6 +476,18 @@ impl ConnectorRegistry {
             ))),
             None => connectors.push(Arc::new(familysearch::DisabledFamilySearch::new(
                 "set a FamilySearch API key in Settings (or RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY) — free key from developers.familysearch.org"
+                    .to_string(),
+            ))),
+        }
+
+        // WikiTree person search — free appId (read-only API), no secret.
+        match wikitree_app_id {
+            Some(app_id) => connectors.push(Arc::new(WikiTreeConnector::new(
+                app_id.trim().to_string(),
+                transport.clone(),
+            ))),
+            None => connectors.push(Arc::new(wikitree::DisabledWikiTree::new(
+                "set a WikiTree appId in Settings (or RUSTYGENE_CONNECTOR_WIKITREE_APP_ID) — free registration at wikitree.com, read-only API needs no secret"
                     .to_string(),
             ))),
         }

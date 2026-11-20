@@ -1,0 +1,27 @@
+[
+  {
+    "status": 0,
+    "matches": [
+      {
+        "Id": 12345678,
+        "Name": "Kennedy-4242",
+        "FirstName": "John Fitzgerald",
+        "LastName": "Kennedy",
+        "BirthDate": "29 May 1917",
+        "BirthLocation": "Brookline, Norfolk County, Massachusetts, United States",
+        "DeathDate": "22 Nov 1963",
+        "DeathLocation": "Dallas, Dallas County, Texas, United States"
+      },
+      {
+        "Id": 87654321,
+        "Name": "Kennedy-9999",
+        "FirstName": "Joseph Patrick",
+        "LastName": "Kennedy",
+        "BirthDate": "6 Sep 1888",
+        "BirthLocation": "Boston, Suffolk County, Massachusetts, United States",
+        "DeathDate": "16 Nov 1969",
+        "DeathLocation": "Hyannis Port, Barnstable County, Massachusetts, United States"
+      }
+    ]
+  }
+]

@@ -26,6 +26,9 @@ use crate::ConnectorError;
 pub struct ConnectorConfig {
     #[serde(default)]
     pub familysearch_key: Option<String>,
+    /// WikiTree read-only API appId (free registration, no secret needed).
+    #[serde(default)]
+    pub wikitree_app_id: Option<String>,
     #[serde(default)]
     pub freeuk_index: Option<String>,
     #[serde(default)]
