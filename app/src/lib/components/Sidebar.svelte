@@ -19,7 +19,8 @@
     { href: '/sandboxes', label: 'Sandboxes' },
     { href: '/backup', label: 'Backup' },
     { href: '/search', label: 'Search' },
-    { href: '/debug', label: 'Debug' }
+    { href: '/debug', label: 'Debug' },
+    { href: '/settings', label: 'Settings' }
   ];
 
   async function refreshResearchOpenCount(): Promise<void> {

@@ -15,6 +15,7 @@
 //!   so the test suite runs offline;
 //! - credentials come from `RUSTYGENE_CONNECTOR_*` env vars, never code.
 
+pub mod config;
 pub mod familysearch;
 pub mod freeuk;
 pub mod postcodes;
@@ -353,15 +354,74 @@ impl ConnectorRegistry {
     /// Build the default registry from `RUSTYGENE_CONNECTOR_*` env vars with
     /// live HTTP. Connectors whose required config is missing are registered
     /// but report `enabled: false`.
+    /// Build from environment **and** the config file
+    /// (`~/.rustygene/config.json`, override `RUSTYGENE_CONFIG`); env vars win.
     pub fn from_env() -> Self {
-        Self::from_env_with_transport(Transport::live())
+        Self::from_env_with_file(&config::ConfigFile::default_path(), Transport::live())
     }
 
+    /// Like [`from_env`], but reading the config file from an explicit path
+    /// (used by the API when the file is edited at runtime, and by tests).
+    pub fn from_env_with_file(path: &std::path::Path, transport: Transport) -> Self {
+        let file = config::ConfigFile::load(path).unwrap_or_default();
+        let cfg = file.connectors;
+        let familysearch_key = std::env::var("RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY")
+            .ok()
+            .filter(|k| !k.trim().is_empty())
+            .or(cfg.familysearch_key);
+        let freeuk_index = std::env::var("RUSTYGENE_CONNECTOR_FREEUK_INDEX")
+            .ok()
+            .filter(|p| !p.trim().is_empty())
+            .or(cfg.freeuk_index);
+        let disabled = match std::env::var("RUSTYGENE_CONNECTORS_DISABLED") {
+            Ok(v) => v
+                .split(',')
+                .map(|s| s.trim().to_lowercase())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            Err(_) => cfg.disabled,
+        };
+        Self::build(transport, familysearch_key, freeuk_index, disabled)
+    }
+
+    /// Env-only build (used by tests, which must not read the real config file).
     pub fn from_env_with_transport(transport: Transport) -> Self {
+        let familysearch_key = std::env::var("RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY")
+            .ok()
+            .filter(|k| !k.trim().is_empty());
+        let freeuk_index = std::env::var("RUSTYGENE_CONNECTOR_FREEUK_INDEX")
+            .ok()
+            .filter(|p| !p.trim().is_empty());
+        let disabled = std::env::var("RUSTYGENE_CONNECTORS_DISABLED")
+            .unwrap_or_default()
+            .split(',')
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+        Self::build(transport, familysearch_key, freeuk_index, disabled)
+    }
+
+    /// Build from an explicit config (used by `from_env` after merging the
+    /// config file, and by the API when the config file is edited at runtime).
+    pub fn from_config_with_transport(cfg: &config::ConnectorConfig, transport: Transport) -> Self {
+        Self::build(
+            transport,
+            cfg.familysearch_key.clone(),
+            cfg.freeuk_index.clone(),
+            cfg.disabled.clone(),
+        )
+    }
+
+    fn build(
+        transport: Transport,
+        familysearch_key: Option<String>,
+        freeuk_index: Option<String>,
+        disabled: Vec<String>,
+    ) -> Self {
         let mut connectors: Vec<Arc<dyn Connector>> = Vec::new();
 
         // Free* (FreeBMD/FreeCEN/FreeREG) self-hosted sidecar index.
-        if let Ok(path) = std::env::var("RUSTYGENE_CONNECTOR_FREEUK_INDEX") {
+        if let Some(path) = freeuk_index {
             match FreeUkIndexConnector::new(PathBuf::from(&path), transport.clone()) {
                 Ok(c) => connectors.push(Arc::new(c)),
                 Err(e) => {
@@ -381,25 +441,19 @@ impl ConnectorRegistry {
         connectors.push(Arc::new(UsgsGnisConnector::new(transport.clone())));
 
         // FamilySearch tree search — free API key from developers.familysearch.org.
-        match std::env::var("RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY") {
-            Ok(key) if !key.trim().is_empty() => connectors.push(Arc::new(
-                FamilySearchConnector::new(key.trim().to_string(), transport.clone()),
-            )),
-            _ => connectors.push(Arc::new(familysearch::DisabledFamilySearch::new(
-                "set RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY (free key from developers.familysearch.org)"
+        match familysearch_key {
+            Some(key) => connectors.push(Arc::new(FamilySearchConnector::new(
+                key.trim().to_string(),
+                transport.clone(),
+            ))),
+            None => connectors.push(Arc::new(familysearch::DisabledFamilySearch::new(
+                "set a FamilySearch API key in Settings (or RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY) — free key from developers.familysearch.org"
                     .to_string(),
             ))),
         }
 
         // Optional keyed connectors can be added here as they are built
         // (e.g. RUSTYGENE_CONNECTOR_TNA_KEY for TNA Discovery).
-
-        let disabled: Vec<String> = std::env::var("RUSTYGENE_CONNECTORS_DISABLED")
-            .unwrap_or_default()
-            .split(',')
-            .map(|s| s.trim().to_lowercase())
-            .filter(|s| !s.is_empty())
-            .collect();
 
         connectors.retain(|c| !disabled.contains(&c.info().name.to_lowercase()));
         Self { connectors }

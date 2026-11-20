@@ -153,8 +153,29 @@ applies the assertion to the entity with the citation attached.
 | `usgs`       | Places  | USGS GNIS / National Map Gazetteer (USA place names → county/state/lat-long) | free, no key | always on (live) |
 | `familysearch` | Tree  | FamilySearch tree person search (birth/death date+place) | free API key, rate-limited | `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY=<key>` (else shows as disabled placeholder) |
 
-Disable individual connectors with a comma-separated list, e.g.
-`RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
+## Configuration: Settings UI + config file
+
+Credentials and paths live in **`~/.rustygene/config.json`** (override the
+location with `RUSTYGENE_CONFIG`), written with **0600** permissions:
+
+```json
+{
+  "connectors": {
+    "familysearch_key": "…",
+    "freeuk_index": "/home/you/.rustygene/freeuk-index.db",
+    "disabled": ["usgs"]
+  }
+}
+```
+
+- Edit it in the app: **Settings** page (`/settings`) lists connectors with
+  their capabilities/status and saves keys/paths via
+  `GET`/`PUT /api/v1/connectors/config`. API responses are **masked** — key
+  values are never returned.
+- Environment variables still work and **win over the file**:
+  `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY`, `RUSTYGENE_CONNECTOR_FREEUK_INDEX`,
+  `RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
+- After a config change the registry is rebuilt immediately (no restart).
 
 ### Free* sidecar index (`freeuk`)
 

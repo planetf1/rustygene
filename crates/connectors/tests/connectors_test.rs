@@ -244,6 +244,34 @@ async fn familysearch_tree_fragment_uses_fixture_root_first() {
 }
 
 #[test]
+fn config_file_roundtrip_missing_and_permissions() {
+    use rustygene_connectors::config::ConfigFile;
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("nested/config.json");
+
+    let mut file = ConfigFile::default();
+    file.connectors.familysearch_key = Some("secret-key".to_string());
+    file.connectors.freeuk_index = Some("/tmp/idx.db".to_string());
+    file.connectors.disabled = vec!["usgs".to_string()];
+    file.save(&path).unwrap();
+
+    let loaded = ConfigFile::load(&path).unwrap();
+    assert_eq!(loaded, file);
+
+    // Missing file → default (empty) config, no error.
+    let missing = ConfigFile::load(&tmp.path().join("nope.json")).unwrap();
+    assert_eq!(missing, ConfigFile::default());
+
+    // Keys on disk → owner-only permissions.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+    }
+}
+
+#[test]
 fn registry_lists_connectors_and_resolves_by_name() {
     let reg = ConnectorRegistry::new(vec![
         std::sync::Arc::new(WikidataConnector::new(Transport::Fixture(fixtures_dir()))),

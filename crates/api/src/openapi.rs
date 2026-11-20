@@ -170,6 +170,8 @@ spec_path!(connectors_search, post, "/api/v1/connectors/{name}/search");
 spec_path!(connectors_stage, post, "/api/v1/connectors/{name}/stage");
 spec_path!(connectors_link, post, "/api/v1/connectors/{name}/link");
 spec_path!(connectors_import, post, "/api/v1/connectors/{name}/import");
+spec_path!(connectors_config_get, get, "/api/v1/connectors/config");
+spec_path!(connectors_config_put, put, "/api/v1/connectors/config");
 
 spec_path!(import_start, post, "/api/v1/import");
 spec_path!(import_status, get, "/api/v1/import/{job_id}");
@@ -202,6 +204,7 @@ spec_path!(export_get, get, "/api/v1/export");
         assertions_update,
         staging_list, staging_submit, staging_bulk, staging_get, staging_approve, staging_reject,
         connectors_list, connectors_search, connectors_stage, connectors_link, connectors_import,
+        connectors_config_get, connectors_config_put,
         import_start, import_status, export_get
     ),
     tags(

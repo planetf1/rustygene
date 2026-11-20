@@ -364,6 +364,84 @@ async fn connectors_link_rejects_search_only_connector() {
 }
 
 #[tokio::test]
+async fn connectors_config_roundtrip_rebuilds_registry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let config_path = tmp.path().join("config.json");
+
+    let mut conn = Connection::open_in_memory().expect("open in-memory sqlite");
+    run_migrations(&mut conn).expect("migrations");
+    let backend = Arc::new(SqliteBackend::new(conn));
+    let state = AppState::with_default_cors_sqlite(backend, 0)
+        .expect("app state")
+        .with_connectors(ConnectorRegistry::empty())
+        .with_config_path(config_path.clone());
+    let server = start_server(state, 0).await.expect("start server");
+    let client = reqwest::Client::new();
+    let base = format!("http://{}", server.local_addr);
+
+    // Initially: no key configured anywhere (env not set in tests).
+    let cfg: Value = client
+        .get(format!("{base}/api/v1/connectors/config"))
+        .send()
+        .await
+        .expect("get config")
+        .json()
+        .await
+        .expect("config body");
+    assert_eq!(cfg["familysearch_key_set"], false);
+    assert_eq!(cfg["familysearch_key_source"], "none");
+
+    // Set a key via PUT → file written, registry rebuilt with familysearch on.
+    let resp = client
+        .put(format!("{base}/api/v1/connectors/config"))
+        .json(&json!({"familysearch_key": "test-key-123"}))
+        .send()
+        .await
+        .expect("put config");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: Value = resp.json().await.expect("put body");
+    assert_eq!(body["familysearch_key_set"], true);
+    assert_eq!(body["familysearch_key_source"], "file");
+    assert!(body["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["name"] == "familysearch" && c["enabled"] == true));
+
+    // The key never appears in API responses.
+    let raw = serde_json::to_string(&body).unwrap();
+    assert!(!raw.contains("test-key-123"));
+    // And it is on disk, with owner-only permissions.
+    let on_disk = std::fs::read_to_string(&config_path).expect("config file exists");
+    assert!(on_disk.contains("test-key-123"));
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(&config_path)
+            .unwrap()
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode, 0o600, "config file must be owner-only");
+    }
+
+    // Clearing the key returns familysearch to the disabled placeholder.
+    let resp = client
+        .put(format!("{base}/api/v1/connectors/config"))
+        .json(&json!({"familysearch_key": null}))
+        .send()
+        .await
+        .expect("put clear");
+    let body: Value = resp.json().await.expect("clear body");
+    assert_eq!(body["familysearch_key_set"], false);
+    assert!(body["connectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|c| c["name"] == "familysearch" && c["enabled"] == false));
+}
+
+#[tokio::test]
 async fn connectors_search_rejects_unknown_connector_and_bad_input() {
     let (_server, client, base) = spawn_connector_server().await;
 

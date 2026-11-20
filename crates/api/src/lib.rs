@@ -191,7 +191,9 @@ pub struct AppState {
     pub slow_consumer_drop_threshold: u64,
     pub request_metrics: Arc<Mutex<RequestMetrics>>,
     pub debug_logs: Arc<Mutex<VecDeque<DebugLogEntry>>>,
-    pub connectors: Arc<rustygene_connectors::ConnectorRegistry>,
+    pub connectors: Arc<std::sync::RwLock<rustygene_connectors::ConnectorRegistry>>,
+    /// Config file path used by the connectors config endpoints.
+    pub config_path: std::path::PathBuf,
 }
 
 impl AppState {
@@ -239,13 +241,23 @@ impl AppState {
             slow_consumer_drop_threshold,
             request_metrics: Arc::new(Mutex::new(RequestMetrics::default())),
             debug_logs: Arc::new(Mutex::new(VecDeque::with_capacity(DEBUG_LOG_CAPACITY))),
-            connectors: Arc::new(rustygene_connectors::ConnectorRegistry::from_env()),
+            connectors: Arc::new(std::sync::RwLock::new(
+                rustygene_connectors::ConnectorRegistry::from_env(),
+            )),
+            config_path: rustygene_connectors::config::ConfigFile::default_path(),
         })
     }
 
     /// Override the connector registry (used by tests to inject fixtures).
     pub fn with_connectors(mut self, registry: rustygene_connectors::ConnectorRegistry) -> Self {
-        self.connectors = Arc::new(registry);
+        self.connectors = Arc::new(std::sync::RwLock::new(registry));
+        self
+    }
+
+    /// Override the config file path (used by tests so they never touch the
+    /// real ~/.rustygene/config.json).
+    pub fn with_config_path(mut self, path: std::path::PathBuf) -> Self {
+        self.config_path = path;
         self
     }
 

@@ -14,7 +14,7 @@ use axum::{
     Json, Router,
 };
 use chrono::Utc;
-use rustygene_connectors::{ConnectorInfo, MatchHit, PersonQuery, PlaceQuery};
+use rustygene_connectors::{ConnectorInfo, MatchHit, PersonQuery, PlaceQuery, Transport};
 use rustygene_core::assertion::{AssertionStatus, EvidenceType};
 use rustygene_core::evidence::{Citation, CitationRef, Source};
 use rustygene_core::types::{ActorRef, EntityId};
@@ -28,10 +28,101 @@ use crate::AppState;
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(list_connectors))
+        .route("/config", get(get_config).put(update_config))
         .route("/{name}/search", post(search_connector))
         .route("/{name}/stage", post(stage_hit))
         .route("/{name}/link", post(link_connector))
         .route("/{name}/import", post(import_fragment))
+}
+
+fn connectors_reg(
+    state: &AppState,
+) -> std::sync::RwLockReadGuard<'_, rustygene_connectors::ConnectorRegistry> {
+    state.connectors.read().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Masked view of the connector config (never returns key values).
+fn masked_config(state: &AppState) -> Result<serde_json::Value, ApiError> {
+    let file = rustygene_connectors::config::ConfigFile::load(&state.config_path)
+        .map_err(|e| ApiError::internal(format!("load config: {e}")))?;
+    let env_key = std::env::var("RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY")
+        .ok()
+        .filter(|k| !k.trim().is_empty())
+        .is_some();
+    let env_index = std::env::var("RUSTYGENE_CONNECTOR_FREEUK_INDEX")
+        .ok()
+        .filter(|p| !p.trim().is_empty())
+        .is_some();
+    Ok(serde_json::json!({
+        "path": state.config_path,
+        "familysearch_key_set": file.connectors.familysearch_key.is_some() || env_key,
+        "familysearch_key_source": if env_key { "env" } else if file.connectors.familysearch_key.is_some() { "file" } else { "none" },
+        "freeuk_index": file.connectors.freeuk_index,
+        "freeuk_index_source": if env_index { "env" } else if file.connectors.freeuk_index.is_some() { "file" } else { "none" },
+        "disabled": file.connectors.disabled,
+    }))
+}
+
+async fn get_config(State(state): State<AppState>) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut body = masked_config(&state)?;
+    body["connectors"] = serde_json::json!(connectors_reg(&state).list());
+    Ok(Json(body))
+}
+
+fn apply_update(current: &mut Option<String>, update: &serde_json::Value) -> Result<(), ApiError> {
+    match update {
+        serde_json::Value::Null => *current = None,
+        serde_json::Value::String(s) => *current = Some(s.clone()).filter(|s| !s.trim().is_empty()),
+        other => {
+            return Err(ApiError::bad_request(format!(
+                "config field must be a string or null, got: {other}"
+            )))
+        }
+    }
+    Ok(())
+}
+
+/// Body is a raw map so that absent keys (keep), explicit null (clear) and
+/// strings (set) stay distinguishable — `Option<T>` would collapse null and
+/// absent both to `None`.
+async fn update_config(
+    State(state): State<AppState>,
+    Json(body): Json<serde_json::Map<String, serde_json::Value>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let mut file = rustygene_connectors::config::ConfigFile::load(&state.config_path)
+        .map_err(|e| ApiError::internal(format!("load config: {e}")))?;
+    if let Some(v) = body.get("familysearch_key") {
+        apply_update(&mut file.connectors.familysearch_key, v)?;
+    }
+    if let Some(v) = body.get("freeuk_index") {
+        apply_update(&mut file.connectors.freeuk_index, v)?;
+    }
+    if let Some(serde_json::Value::Array(d)) = body.get("disabled") {
+        file.connectors.disabled = d
+            .iter()
+            .filter_map(|v| v.as_str())
+            .map(|s| s.trim().to_lowercase())
+            .filter(|s| !s.is_empty())
+            .collect();
+    } else if body.contains_key("disabled") {
+        return Err(ApiError::bad_request(
+            "'disabled' must be an array of names",
+        ));
+    }
+    file.save(&state.config_path)
+        .map_err(|e| ApiError::internal(format!("save config: {e}")))?;
+
+    // Rebuild the registry (env still wins) and swap it in.
+    let new_reg = rustygene_connectors::ConnectorRegistry::from_env_with_file(
+        &state.config_path,
+        Transport::live(),
+    );
+    let list = new_reg.list();
+    *state.connectors.write().unwrap_or_else(|e| e.into_inner()) = new_reg;
+
+    let mut body = masked_config(&state)?;
+    body["connectors"] = serde_json::json!(list);
+    Ok(Json(body))
 }
 
 /// Find-or-create the Source used for provenance of one connector.
@@ -98,7 +189,7 @@ async fn create_hit_citation(
 
 async fn list_connectors(State(state): State<AppState>) -> Json<serde_json::Value> {
     Json(serde_json::json!({
-        "connectors": state.connectors.list(),
+        "connectors": connectors_reg(&state).list(),
     }))
 }
 
@@ -138,8 +229,7 @@ async fn search_connector(
     Path(name): Path<String>,
     Json(request): Json<SearchRequest>,
 ) -> Result<Json<SearchResponse>, ApiError> {
-    let connector = state
-        .connectors
+    let connector = connectors_reg(&state)
         .get(&name)
         .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
     let info = connector.info();
@@ -237,8 +327,7 @@ async fn stage_hit(
     Path(name): Path<String>,
     Json(request): Json<StageRequest>,
 ) -> Result<(StatusCode, Json<StageResponse>), ApiError> {
-    let connector = state
-        .connectors
+    let connector = connectors_reg(&state)
         .get(&name)
         .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
     let info = connector.info();
@@ -319,8 +408,7 @@ async fn link_connector(
     Path(name): Path<String>,
     Json(request): Json<LinkRequest>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
-    let connector = state
-        .connectors
+    let connector = connectors_reg(&state)
         .get(&name)
         .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
     let info = connector.info();
@@ -468,8 +556,7 @@ async fn import_fragment(
     Path(name): Path<String>,
     Json(request): Json<ImportRequest>,
 ) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
-    let connector = state
-        .connectors
+    let connector = connectors_reg(&state)
         .get(&name)
         .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
     let info = connector.info();
