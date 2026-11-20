@@ -1,8 +1,8 @@
 use crate::{
     AuditLogEntry, EntityType, FieldAssertion, JsonAssertion, JsonExportManifest, JsonExportMode,
-    JsonExportResult, JsonImportMode, JsonImportReport, Pagination, RelationshipEdge,
-    ResearchLogFilter, SandboxAssertionDiff, StagingProposal, StagingProposalFilter, Storage,
-    StorageError, StorageErrorCode,
+    JsonExportResult, JsonImportMode, JsonImportReport, NEW_ENTITY_FIELD, Pagination, ProposalKind,
+    RelationshipEdge, ResearchLogFilter, SandboxAssertionDiff, StagingProposal,
+    StagingProposalFilter, Storage, StorageError, StorageErrorCode,
 };
 use rusqlite::{Connection, OptionalExtension, Result as SqliteResult};
 use rustygene_core::assertion::{
@@ -718,6 +718,266 @@ impl SqliteBackend {
             EntityType::Note => "note",
             EntityType::LdsOrdinance => "lds_ordinance",
         }
+    }
+
+    /// Insert an assertion row inside an existing transaction (idempotent).
+    /// Returns Ok(false) when the idempotency key already exists.
+    /// `recompute` must be false when the entity row does not exist yet
+    /// (new-entity proposals).
+    fn insert_assertion_tx(
+        tx: &rusqlite::Transaction,
+        entity_id: EntityId,
+        entity_type: EntityType,
+        field: &str,
+        assertion: &JsonAssertion,
+        recompute: bool,
+    ) -> Result<bool, StorageError> {
+        let idempotency_key = compute_assertion_idempotency_key(
+            entity_id,
+            field,
+            &assertion.value,
+            &assertion.source_citations,
+        )
+        .map_err(|e| StorageError {
+            code: StorageErrorCode::Serialization,
+            message: format!("Idempotency key computation failed: {}", e),
+        })?;
+
+        let existing_id: Option<String> = tx
+            .query_row(
+                "SELECT id FROM assertions WHERE idempotency_key = ?",
+                rusqlite::params![&idempotency_key],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| StorageError {
+                code: StorageErrorCode::Backend,
+                message: format!("Idempotency lookup failed: {}", e),
+            })?;
+
+        if existing_id.is_some() {
+            tracing::debug!(idempotency_key = %idempotency_key, "skipping duplicate assertion insert");
+            return Ok(false);
+        }
+
+        let preferred = if assertion.status == AssertionStatus::Confirmed {
+            let existing_preferred: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM assertions WHERE entity_id = ? AND field = ? AND preferred = 1 AND status = 'confirmed'",
+                    rusqlite::params![entity_id.to_string(), field],
+                    |row| row.get(0),
+                )
+                .map_err(|e| StorageError {
+                    code: StorageErrorCode::Backend,
+                    message: format!("Preferred lookup failed: {}", e),
+                })?;
+            if existing_preferred == 0 { 1 } else { 0 }
+        } else {
+            0
+        };
+
+        let source_citations_json =
+            serde_json::to_string(&assertion.source_citations).map_err(|e| StorageError {
+                code: StorageErrorCode::Serialization,
+                message: format!("Source citations serialization failed: {}", e),
+            })?;
+
+        tx.execute(
+            "INSERT INTO assertions (
+                id, entity_id, entity_type, field, value, value_date, value_text,
+                confidence, status, preferred, source_citations, proposed_by,
+                reviewed_by, created_at, reviewed_at, evidence_type, idempotency_key, sandbox_id
+             ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
+            rusqlite::params![
+                assertion.id.to_string(),
+                entity_id.to_string(),
+                Self::entity_type_to_db(entity_type),
+                field,
+                assertion.value.to_string(),
+                assertion.value.as_str(),
+                assertion.confidence,
+                Self::assertion_status_to_db(&assertion.status),
+                preferred,
+                source_citations_json,
+                assertion.proposed_by.to_string(),
+                assertion.reviewed_by.as_ref().map(ToString::to_string),
+                assertion.created_at.to_rfc3339(),
+                assertion
+                    .reviewed_at
+                    .as_ref()
+                    .map(chrono::DateTime::to_rfc3339),
+                Self::evidence_type_to_db(&assertion.evidence_type),
+                idempotency_key,
+            ],
+        )
+        .map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Assertion insert failed: {}", e),
+        })?;
+
+        tracing::debug!(
+            preferred,
+            confidence = assertion.confidence,
+            citations = assertion.source_citations.len(),
+            "inserted assertion into sqlite backend"
+        );
+
+        if recompute {
+            Self::recompute_entity_snapshot_tx(tx, entity_id, entity_type)?;
+        }
+
+        Ok(true)
+    }
+
+    /// Accept path for new-entity proposals: create the entity row from the
+    /// staged assertion payload (`{"data": ..., "extra_assertions": [...]}`)
+    /// and attach the extra assertions to it.
+    fn create_proposed_entity_tx(
+        tx: &rusqlite::Transaction,
+        entity_id: EntityId,
+        entity_type: EntityType,
+        assertion_id: &str,
+    ) -> Result<(), StorageError> {
+        let (payload, proposed_by, source_citations): (String, String, String) = tx
+            .query_row(
+                "SELECT value, proposed_by, COALESCE(source_citations, '[]') FROM assertions WHERE id = ?",
+                rusqlite::params![assertion_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+            )
+            .map_err(|e| StorageError {
+                code: StorageErrorCode::Backend,
+                message: format!("New-entity payload lookup failed: {}", e),
+            })?;
+        let source_citations: Vec<rustygene_core::evidence::CitationRef> =
+            serde_json::from_str(&source_citations).map_err(|e| StorageError {
+                code: StorageErrorCode::Serialization,
+                message: format!("New-entity citations parse failed: {}", e),
+            })?;
+        let payload: Value = serde_json::from_str(&payload).map_err(|e| StorageError {
+            code: StorageErrorCode::Serialization,
+            message: format!("New-entity payload parse failed: {}", e),
+        })?;
+        let data = payload.get("data").cloned().ok_or_else(|| StorageError {
+            code: StorageErrorCode::Validation,
+            message: "new-entity payload missing 'data'".to_string(),
+        })?;
+
+        let table = Self::entity_table_for_type(entity_type);
+        let now = chrono::Utc::now().to_rfc3339();
+        let mut entity_json = data;
+        // Force the proposed id onto the entity payload.
+        if let Some(obj) = entity_json.as_object_mut() {
+            obj.insert("id".to_string(), Value::String(entity_id.to_string()));
+        }
+        let data_str = entity_json.to_string();
+        tx.execute(
+            &format!(
+                "INSERT INTO {} (id, version, schema_version, data, created_at, updated_at) VALUES (?, 1, 1, ?, ?, ?)",
+                table
+            ),
+            rusqlite::params![entity_id.to_string(), data_str, now, now],
+        )
+        .map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Proposed entity insert failed: {}", e),
+        })?;
+        Self::append_audit_log_entry_tx(tx, table, entity_id, "create", None, Some(&entity_json))?;
+
+        // Mirror the normal create flow: the entity's primary name/gender are
+        // also recorded as confirmed assertions so detail views and snapshots
+        // pick them up.
+        if entity_type == EntityType::Person {
+            if let Some(first_name) = entity_json.get("names").and_then(|n| n.get(0)).cloned() {
+                let name_assertion = JsonAssertion {
+                    id: EntityId::new(),
+                    value: first_name,
+                    confidence: 0.95,
+                    status: AssertionStatus::Confirmed,
+                    evidence_type: EvidenceType::Direct,
+                    source_citations: source_citations.clone(),
+                    proposed_by: rustygene_core::types::ActorRef::Agent(proposed_by.clone()),
+                    created_at: chrono::Utc::now(),
+                    reviewed_at: None,
+                    reviewed_by: None,
+                };
+                Self::insert_assertion_tx(
+                    tx,
+                    entity_id,
+                    entity_type,
+                    "name",
+                    &name_assertion,
+                    false,
+                )?;
+            }
+            if let Some(gender) = entity_json.get("gender").cloned() {
+                let gender_assertion = JsonAssertion {
+                    id: EntityId::new(),
+                    value: gender,
+                    confidence: 0.95,
+                    status: AssertionStatus::Confirmed,
+                    evidence_type: EvidenceType::Direct,
+                    source_citations: source_citations.clone(),
+                    proposed_by: rustygene_core::types::ActorRef::Agent(proposed_by.clone()),
+                    created_at: chrono::Utc::now(),
+                    reviewed_at: None,
+                    reviewed_by: None,
+                };
+                Self::insert_assertion_tx(
+                    tx,
+                    entity_id,
+                    entity_type,
+                    "gender",
+                    &gender_assertion,
+                    false,
+                )?;
+            }
+        }
+
+        if let Some(extras) = payload.get("extra_assertions").and_then(|e| e.as_array()) {
+            for extra in extras {
+                let field = extra
+                    .get("field")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                if field.is_empty() {
+                    continue;
+                }
+                let assertion = JsonAssertion {
+                    id: EntityId::new(),
+                    value: extra.get("value").cloned().unwrap_or(Value::Null),
+                    confidence: extra
+                        .get("confidence")
+                        .and_then(|v| v.as_f64())
+                        .unwrap_or(0.5),
+                    status: AssertionStatus::Proposed,
+                    evidence_type: EvidenceType::Indirect,
+                    source_citations: serde_json::from_value(
+                        extra
+                            .get("source_citations")
+                            .cloned()
+                            .unwrap_or(Value::Array(vec![])),
+                    )
+                    .map_err(|e| StorageError {
+                        code: StorageErrorCode::Serialization,
+                        message: format!("Extra assertion citations parse failed: {}", e),
+                    })?,
+                    proposed_by: rustygene_core::types::ActorRef::Agent(
+                        extra
+                            .get("proposed_by")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("connector:unknown")
+                            .to_string(),
+                    ),
+                    created_at: chrono::Utc::now(),
+                    reviewed_at: None,
+                    reviewed_by: None,
+                };
+                Self::insert_assertion_tx(tx, entity_id, entity_type, &field, &assertion, false)?;
+            }
+        }
+
+        Ok(())
     }
 
     fn entity_table_for_type(entity_type: EntityType) -> &'static str {
@@ -2428,6 +2688,7 @@ impl Storage for SqliteBackend {
     }
 
     #[tracing::instrument(skip(self, assertion), fields(entity_id = %entity_id, entity_type = ?entity_type, field = field))]
+
     async fn create_assertion(
         &self,
         entity_id: EntityId,
@@ -2435,17 +2696,6 @@ impl Storage for SqliteBackend {
         field: &str,
         assertion: &JsonAssertion,
     ) -> Result<(), StorageError> {
-        let idempotency_key = compute_assertion_idempotency_key(
-            entity_id,
-            field,
-            &assertion.value,
-            &assertion.source_citations,
-        )
-        .map_err(|e| StorageError {
-            code: StorageErrorCode::Serialization,
-            message: format!("Idempotency key computation failed: {}", e),
-        })?;
-
         let mut conn = self.connection.lock().map_err(|e| StorageError {
             code: StorageErrorCode::Backend,
             message: format!("Mutex lock failed: {}", e),
@@ -2456,90 +2706,7 @@ impl Storage for SqliteBackend {
             message: format!("Transaction begin failed: {}", e),
         })?;
 
-        let existing_id: Option<String> = tx
-            .query_row(
-                "SELECT id FROM assertions WHERE idempotency_key = ?",
-                rusqlite::params![&idempotency_key],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(|e| StorageError {
-                code: StorageErrorCode::Backend,
-                message: format!("Idempotency lookup failed: {}", e),
-            })?;
-
-        if existing_id.is_some() {
-            tracing::debug!(idempotency_key = %idempotency_key, "skipping duplicate assertion insert");
-            tx.commit().map_err(|e| StorageError {
-                code: StorageErrorCode::Backend,
-                message: format!("Transaction commit failed: {}", e),
-            })?;
-            return Ok(());
-        }
-
-        let preferred = if assertion.status == AssertionStatus::Confirmed {
-            let existing_preferred: i64 = tx
-                .query_row(
-                    "SELECT COUNT(*) FROM assertions WHERE entity_id = ? AND field = ? AND preferred = 1 AND status = 'confirmed'",
-                    rusqlite::params![entity_id.to_string(), field],
-                    |row| row.get(0),
-                )
-                .map_err(|e| StorageError {
-                    code: StorageErrorCode::Backend,
-                    message: format!("Preferred lookup failed: {}", e),
-                })?;
-            if existing_preferred == 0 { 1 } else { 0 }
-        } else {
-            0
-        };
-
-        let source_citations_json =
-            serde_json::to_string(&assertion.source_citations).map_err(|e| StorageError {
-                code: StorageErrorCode::Serialization,
-                message: format!("Source citations serialization failed: {}", e),
-            })?;
-
-        tx.execute(
-            "INSERT INTO assertions (
-                id, entity_id, entity_type, field, value, value_date, value_text,
-                confidence, status, preferred, source_citations, proposed_by,
-                reviewed_by, created_at, reviewed_at, evidence_type, idempotency_key, sandbox_id
-             ) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)",
-            rusqlite::params![
-                assertion.id.to_string(),
-                entity_id.to_string(),
-                Self::entity_type_to_db(entity_type),
-                field,
-                assertion.value.to_string(),
-                assertion.value.as_str(),
-                assertion.confidence,
-                Self::assertion_status_to_db(&assertion.status),
-                preferred,
-                source_citations_json,
-                assertion.proposed_by.to_string(),
-                assertion.reviewed_by.as_ref().map(ToString::to_string),
-                assertion.created_at.to_rfc3339(),
-                assertion
-                    .reviewed_at
-                    .as_ref()
-                    .map(chrono::DateTime::to_rfc3339),
-                Self::evidence_type_to_db(&assertion.evidence_type),
-                idempotency_key,
-            ],
-        )
-        .map_err(|e| StorageError {
-            code: StorageErrorCode::Backend,
-            message: format!("Assertion insert failed: {}", e),
-        })?;
-
-        tracing::debug!(
-            preferred,
-            confidence = assertion.confidence,
-            citations = assertion.source_citations.len(),
-            "inserted assertion into sqlite backend"
-        );
-
-        Self::recompute_entity_snapshot_tx(&tx, entity_id, entity_type)?;
+        Self::insert_assertion_tx(&tx, entity_id, entity_type, field, assertion, true)?;
 
         tx.commit().map_err(|e| StorageError {
             code: StorageErrorCode::Backend,
@@ -3758,9 +3925,9 @@ impl Storage for SqliteBackend {
         let now = chrono::Utc::now().to_rfc3339();
         conn.execute(
             "INSERT INTO staging_queue (
-                id, assertion_id, entity_id, entity_type, field, status,
+                id, assertion_id, entity_id, entity_type, field, proposal_kind, status,
                 submitted_at, submitted_by
-             ) VALUES (?, ?, ?, ?, ?, 'proposed', ?, ?)",
+             ) VALUES (?, ?, ?, ?, ?, 'field', 'proposed', ?, ?)",
             rusqlite::params![
                 proposal_id.to_string(),
                 assertion_id,
@@ -3779,6 +3946,80 @@ impl Storage for SqliteBackend {
         Ok(proposal_id)
     }
 
+    async fn submit_new_entity_proposal(
+        &self,
+        entity_type: EntityType,
+        payload: &JsonAssertion,
+        submitted_by: &str,
+    ) -> Result<EntityId, StorageError> {
+        // The proposed entity's id is allocated up-front: the assertion and
+        // the staging row reference it, and accept creates the entity with it.
+        let new_entity_id = EntityId::new();
+        let mut staged_assertion = payload.clone();
+        staged_assertion.id = EntityId::new();
+        staged_assertion.status = AssertionStatus::Proposed;
+
+        let mut conn = self.connection.lock().map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Mutex lock failed: {}", e),
+        })?;
+
+        let tx = conn.transaction().map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Transaction begin failed: {}", e),
+        })?;
+
+        let inserted = Self::insert_assertion_tx(
+            &tx,
+            new_entity_id,
+            entity_type,
+            NEW_ENTITY_FIELD,
+            &staged_assertion,
+            false, // entity row does not exist yet; no snapshot to recompute
+        )?;
+        if !inserted {
+            tx.commit().map_err(|e| StorageError {
+                code: StorageErrorCode::Backend,
+                message: format!("Transaction commit failed: {}", e),
+            })?;
+            return Err(StorageError {
+                code: StorageErrorCode::Conflict,
+                message: "Duplicate new-entity proposal (identical payload already staged)"
+                    .to_string(),
+            });
+        }
+
+        let assertion_id = staged_assertion.id;
+        let proposal_id = EntityId::new();
+        let now = chrono::Utc::now().to_rfc3339();
+        tx.execute(
+            "INSERT INTO staging_queue (
+                id, assertion_id, entity_id, entity_type, field, proposal_kind, status,
+                submitted_at, submitted_by
+             ) VALUES (?, ?, ?, ?, ?, 'new_entity', 'proposed', ?, ?)",
+            rusqlite::params![
+                proposal_id.to_string(),
+                assertion_id.to_string(),
+                new_entity_id.to_string(),
+                Self::entity_type_to_db(entity_type),
+                NEW_ENTITY_FIELD,
+                now,
+                submitted_by,
+            ],
+        )
+        .map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Staging proposal insert failed: {}", e),
+        })?;
+
+        tx.commit().map_err(|e| StorageError {
+            code: StorageErrorCode::Backend,
+            message: format!("Transaction commit failed: {}", e),
+        })?;
+
+        Ok(proposal_id)
+    }
+
     async fn list_staging_proposals(
         &self,
         filter: &StagingProposalFilter,
@@ -3790,7 +4031,7 @@ impl Storage for SqliteBackend {
         })?;
 
         let mut query = String::from(
-            "SELECT id, assertion_id, entity_id, entity_type, field, status,
+            "SELECT id, assertion_id, entity_id, entity_type, field, proposal_kind, status,
                     submitted_at, submitted_by, reviewed_at, reviewed_by, review_note
              FROM staging_queue
              WHERE 1 = 1",
@@ -3836,9 +4077,10 @@ impl Storage for SqliteBackend {
                     row.get::<_, String>(5)?,
                     row.get::<_, String>(6)?,
                     row.get::<_, String>(7)?,
-                    row.get::<_, Option<String>>(8)?,
+                    row.get::<_, String>(8)?,
                     row.get::<_, Option<String>>(9)?,
                     row.get::<_, Option<String>>(10)?,
+                    row.get::<_, Option<String>>(11)?,
                 ))
             })
             .map_err(|e| StorageError {
@@ -3859,6 +4101,7 @@ impl Storage for SqliteBackend {
                     entity_id,
                     entity_type,
                     field,
+                    proposal_kind,
                     status,
                     submitted_at,
                     submitted_by,
@@ -3872,6 +4115,12 @@ impl Storage for SqliteBackend {
                         entity_id: Self::parse_entity_id_str(&entity_id)?,
                         entity_type: Self::entity_type_from_db(&entity_type)?,
                         field,
+                        proposal_kind: ProposalKind::from_db(&proposal_kind).map_err(|e| {
+                            StorageError {
+                                code: StorageErrorCode::Serialization,
+                                message: e,
+                            }
+                        })?,
                         status: Self::assertion_status_from_db(&status)?,
                         submitted_at,
                         submitted_by,
@@ -3899,9 +4148,9 @@ impl Storage for SqliteBackend {
             message: format!("Transaction begin failed: {}", e),
         })?;
 
-        let found: Option<(String, String, String, String, String)> = tx
+        let found: Option<(String, String, String, String, String, String)> = tx
             .query_row(
-                "SELECT assertion_id, entity_id, entity_type, field, status
+                "SELECT assertion_id, entity_id, entity_type, field, status, proposal_kind
                  FROM staging_queue WHERE id = ?",
                 rusqlite::params![proposal_id.to_string()],
                 |row| {
@@ -3911,6 +4160,7 @@ impl Storage for SqliteBackend {
                         row.get(2)?,
                         row.get(3)?,
                         row.get(4)?,
+                        row.get(5)?,
                     ))
                 },
             )
@@ -3920,10 +4170,15 @@ impl Storage for SqliteBackend {
                 message: format!("Staging proposal lookup failed: {}", e),
             })?;
 
-        let (assertion_id, entity_id, entity_type_text, field, queue_status) =
+        let (assertion_id, entity_id, entity_type_text, field, queue_status, proposal_kind_text) =
             found.ok_or(StorageError {
                 code: StorageErrorCode::NotFound,
                 message: format!("Staging proposal not found: {}", proposal_id),
+            })?;
+        let proposal_kind =
+            ProposalKind::from_db(&proposal_kind_text).map_err(|e| StorageError {
+                code: StorageErrorCode::Serialization,
+                message: e,
             })?;
 
         if queue_status != "proposed" {
@@ -3972,11 +4227,14 @@ impl Storage for SqliteBackend {
         })?;
 
         let entity_type = Self::entity_type_from_db(&entity_type_text)?;
-        Self::recompute_entity_snapshot_tx(
-            &tx,
-            Self::parse_entity_id_str(&entity_id)?,
-            entity_type,
-        )?;
+        let entity_id_parsed = Self::parse_entity_id_str(&entity_id)?;
+
+        if proposal_kind == ProposalKind::NewEntity {
+            // Create the proposed entity, then attach any extra assertions.
+            Self::create_proposed_entity_tx(&tx, entity_id_parsed, entity_type, &assertion_id)?;
+        }
+
+        Self::recompute_entity_snapshot_tx(&tx, entity_id_parsed, entity_type)?;
 
         tx.commit().map_err(|e| StorageError {
             code: StorageErrorCode::Backend,
@@ -5396,6 +5654,87 @@ mod tests {
             .await
             .expect("list rejected proposals");
         assert_eq!(rejected.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn new_entity_proposal_accept_creates_person_with_extra_assertions() {
+        let backend = create_test_backend();
+
+        let payload = sample_assertion(
+            json!({
+                "data": {
+                    "names": [{
+                        "name_type": "birth",
+                        "date_range": null,
+                        "given_names": "Joseph Patrick",
+                        "call_name": null,
+                        "surnames": [{"value": "Kennedy", "origin_type": "patrilineal", "connector": null}],
+                        "prefix": null,
+                        "suffix": null,
+                        "sort_as": null
+                    }],
+                    "gender": "unknown",
+                    "living": false,
+                    "private": false,
+                    "original_xref": null,
+                    "_raw_gedcom": {}
+                },
+                "extra_assertions": [
+                    {"field": "birth_date", "value": "6 Sep 1888", "confidence": 0.8,
+                     "source_citations": [], "proposed_by": "connector:stubtree"}
+                ]
+            }),
+            AssertionStatus::Proposed,
+        );
+
+        let proposal_id = backend
+            .submit_new_entity_proposal(EntityType::Person, &payload, "connector:stubtree")
+            .await
+            .expect("submit new-entity proposal");
+
+        let pending = backend
+            .list_staging_proposals(
+                &StagingProposalFilter {
+                    entity_id: None,
+                    entity_type: Some(EntityType::Person),
+                    status: Some(AssertionStatus::Proposed),
+                },
+                Pagination {
+                    limit: 10,
+                    offset: 0,
+                },
+            )
+            .await
+            .expect("list proposals");
+        assert_eq!(pending.len(), 1);
+        let proposal = &pending[0];
+        assert_eq!(proposal.id, proposal_id);
+        assert_eq!(proposal.proposal_kind, ProposalKind::NewEntity);
+        assert_eq!(proposal.field, NEW_ENTITY_FIELD);
+        let proposed_id = proposal.entity_id;
+
+        // Entity must not exist before accept.
+        assert!(backend.get_person(proposed_id).await.is_err());
+
+        backend
+            .accept_staging_proposal(proposal_id, "reviewer:human")
+            .await
+            .expect("accept new-entity proposal");
+
+        let person = backend
+            .get_person(proposed_id)
+            .await
+            .expect("person created on accept");
+        assert_eq!(person.id, proposed_id);
+        assert_eq!(person.names.len(), 1);
+        assert_eq!(person.names[0].given_names, "Joseph Patrick");
+        assert_eq!(person.names[0].surnames[0].value, "Kennedy");
+
+        let birth_assertions = backend
+            .list_assertions_for_field(proposed_id, "birth_date")
+            .await
+            .expect("birth_date assertions for new person");
+        assert!(!birth_assertions.is_empty());
     }
 
     #[tokio::test]

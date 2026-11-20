@@ -191,7 +191,11 @@ impl Connector for StubTreeConnector {
                 label: "Stub Person".to_string(),
                 score: 1.0,
                 source_payload: json!({}),
-                suggested_assertions: vec![],
+                suggested_assertions: vec![rustygene_connectors::SuggestedAssertion {
+                    field: "name".to_string(),
+                    value: json!({"display": "Stub Person"}),
+                    confidence: 0.8,
+                }],
                 url: Some(format!("https://example.com/{external_id}")),
             }],
             source_payload: json!({}),
@@ -267,6 +271,84 @@ async fn connectors_link_fetches_fragment_and_stages_external_ref() {
     assert_eq!(proposals[0]["proposed_field"], "external_ref");
     assert_eq!(proposals[0]["source"], "connector:stubtree");
     assert_eq!(proposals[0]["proposed_value"]["external_id"], "KWJY-Q4L");
+}
+
+#[tokio::test]
+async fn connectors_import_stages_new_entity_proposals_and_accept_creates_person() {
+    let (_server, client, base) = spawn_stub_tree_server().await;
+
+    let resp = client
+        .post(format!("{base}/api/v1/connectors/stubtree/import"))
+        .json(&json!({"external_id": "KWJY-Q4L", "generations": 2}))
+        .send()
+        .await
+        .expect("import request");
+    assert_eq!(resp.status(), StatusCode::CREATED);
+    let body: Value = resp.json().await.expect("import body");
+    assert_eq!(body["root"], "KWJY-Q4L");
+    let imported = body["imported"].as_array().expect("imported array");
+    assert_eq!(imported.len(), 1);
+    let proposal_id = imported[0]["proposal_id"].as_str().unwrap().to_string();
+
+    // The staging queue shows it as a new_entity proposal from the connector.
+    let proposals: Value = client
+        .get(format!(
+            "{base}/api/v1/staging?entity_type=person&status=pending"
+        ))
+        .send()
+        .await
+        .expect("staging list")
+        .json()
+        .await
+        .expect("staging body");
+    let proposals = proposals.as_array().expect("proposals array");
+    let proposal = proposals
+        .iter()
+        .find(|p| p["id"] == json!(proposal_id))
+        .expect("proposal listed");
+    assert_eq!(proposal["proposal_kind"], "new_entity");
+    assert_eq!(proposal["source"], "connector:stubtree");
+    let proposed_person_id = proposal["entity_id"].as_str().unwrap().to_string();
+
+    // The person does not exist yet.
+    let before = client
+        .get(format!("{base}/api/v1/persons/{proposed_person_id}"))
+        .send()
+        .await
+        .expect("get person before accept");
+    assert_eq!(before.status(), StatusCode::NOT_FOUND);
+
+    // Approve → the person is created.
+    let approve = client
+        .post(format!("{base}/api/v1/staging/{proposal_id}/approve"))
+        .json(&json!({"reviewer": "tester"}))
+        .send()
+        .await
+        .expect("approve request");
+    assert_eq!(approve.status(), StatusCode::OK);
+
+    let after = client
+        .get(format!("{base}/api/v1/persons/{proposed_person_id}"))
+        .send()
+        .await
+        .expect("get person after accept");
+    assert_eq!(after.status(), StatusCode::OK);
+    let person: Value = after.json().await.expect("person body");
+    let name = &person["names"][0];
+    let given = &name["given_names"];
+    let given_str = given.as_str().map(String::from).unwrap_or_else(|| {
+        given
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
+            .unwrap_or_default()
+    });
+    assert_eq!(given_str, "Stub");
+    assert_eq!(name["surnames"][0]["value"], "Person");
 }
 
 #[tokio::test]

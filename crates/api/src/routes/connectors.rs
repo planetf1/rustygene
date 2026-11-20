@@ -31,6 +31,7 @@ pub fn router() -> Router<AppState> {
         .route("/{name}/search", post(search_connector))
         .route("/{name}/stage", post(stage_hit))
         .route("/{name}/link", post(link_connector))
+        .route("/{name}/import", post(import_fragment))
 }
 
 /// Find-or-create the Source used for provenance of one connector.
@@ -407,4 +408,206 @@ async fn link_connector(
         "fragment": fragment,
         "linked": linked,
     })))
+}
+
+#[derive(Debug, Deserialize)]
+struct ImportRequest {
+    external_id: String,
+    #[serde(default)]
+    generations: Option<u8>,
+    /// When set, the fragment root is linked to this entity via an
+    /// `external_ref` proposal instead of being staged as a new entity.
+    #[serde(default)]
+    link_entity_id: Option<String>,
+}
+
+/// Build a Person JSON payload from a connector hit (label → given/surname,
+/// suggested assertions become extra assertions staged alongside).
+fn person_data_from_hit(hit: &MatchHit) -> serde_json::Value {
+    let display = hit
+        .suggested_assertions
+        .iter()
+        .find(|s| s.field == "name")
+        .and_then(|s| s.value.get("display"))
+        .and_then(|v| v.as_str())
+        .unwrap_or(&hit.label)
+        .to_string();
+    let tokens: Vec<&str> = display.split_whitespace().collect();
+    let (given, surname) = if tokens.len() > 1 {
+        (
+            tokens[..tokens.len() - 1].join(" "),
+            tokens[tokens.len() - 1].to_string(),
+        )
+    } else {
+        (String::new(), display.clone())
+    };
+    serde_json::json!({
+        "names": [{
+            "name_type": "birth",
+            "date_range": null,
+            "given_names": given,
+            "call_name": null,
+            "surnames": [{"value": surname, "origin_type": "patrilineal", "connector": null}],
+            "prefix": null,
+            "suffix": null,
+            "sort_as": null
+        }],
+        "gender": "unknown",
+        "living": false,
+        "private": false,
+        "original_xref": null,
+        "_raw_gedcom": {}
+    })
+}
+
+/// Tree import: fetch the external fragment and stage one new-entity
+/// proposal per person (root linked via `external_ref` when `link_entity_id`
+/// is given). Approving a proposal in the staging queue creates the person.
+async fn import_fragment(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    Json(request): Json<ImportRequest>,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    let connector = state
+        .connectors
+        .get(&name)
+        .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
+    let info = connector.info();
+    if !info.enabled {
+        return Err(ApiError::bad_request(format!(
+            "connector '{name}' is disabled: {}",
+            info.description
+        )));
+    }
+    if !info
+        .capabilities
+        .contains(&rustygene_connectors::ConnectorCapability::TreeLink)
+    {
+        return Err(ApiError::bad_request(format!(
+            "connector '{name}' does not support tree link/import (capabilities: {:?})",
+            info.capabilities
+        )));
+    }
+
+    let fragment = connector
+        .fetch_tree_fragment(&request.external_id, request.generations.unwrap_or(2))
+        .await
+        .map_err(|e| ApiError::internal(format!("connector {name} failed: {e}")))?
+        .ok_or_else(|| {
+            ApiError::not_found(format!(
+                "connector '{name}' found no tree fragment for '{}'",
+                request.external_id
+            ))
+        })?;
+
+    let source_id = ensure_connector_source(&state, &info).await?;
+    let submitted_by = format!("connector:{}", info.name);
+
+    let mut imported = Vec::new();
+    let mut linked = serde_json::Value::Null;
+
+    for hit in &fragment.persons {
+        let citation_id = create_hit_citation(&state, source_id, hit).await?;
+        let is_root = hit.external_id == fragment.root;
+
+        if is_root
+            && request
+                .link_entity_id
+                .as_deref()
+                .map(str::trim)
+                .is_some_and(|s| !s.is_empty())
+        {
+            let entity_id = parse_entity_id(request.link_entity_id.as_deref().unwrap())?;
+            let assertion = JsonAssertion {
+                id: EntityId::new(),
+                value: serde_json::json!({
+                    "connector": info.name,
+                    "external_id": hit.external_id,
+                    "url": hit.url,
+                }),
+                confidence: 0.9,
+                status: AssertionStatus::Proposed,
+                evidence_type: EvidenceType::Indirect,
+                source_citations: vec![CitationRef {
+                    citation_id,
+                    note: hit.url.clone(),
+                }],
+                proposed_by: ActorRef::Agent(submitted_by.clone()),
+                created_at: Utc::now(),
+                reviewed_at: None,
+                reviewed_by: None,
+            };
+            let proposal_id = state
+                .storage
+                .submit_staging_proposal(
+                    entity_id,
+                    EntityType::Person,
+                    "external_ref",
+                    &assertion,
+                    &submitted_by,
+                )
+                .await?;
+            linked = serde_json::json!({
+                "entity_id": entity_id,
+                "field": "external_ref",
+                "proposal_id": proposal_id,
+            });
+            continue;
+        }
+
+        let extra_assertions: Vec<serde_json::Value> = hit
+            .suggested_assertions
+            .iter()
+            .map(|s| {
+                serde_json::json!({
+                    "field": s.field,
+                    "value": s.value,
+                    "confidence": s.confidence,
+                    "source_citations": [{
+                        "citation_id": citation_id,
+                        "note": hit.url,
+                    }],
+                    "proposed_by": format!("connector:{}", info.name),
+                })
+            })
+            .collect();
+
+        let payload = JsonAssertion {
+            id: EntityId::new(),
+            value: serde_json::json!({
+                "data": person_data_from_hit(hit),
+                "extra_assertions": extra_assertions,
+            }),
+            confidence: hit.score.min(0.95),
+            status: AssertionStatus::Proposed,
+            evidence_type: EvidenceType::Indirect,
+            source_citations: vec![CitationRef {
+                citation_id,
+                note: hit.url.clone(),
+            }],
+            proposed_by: ActorRef::Agent(submitted_by.clone()),
+            created_at: Utc::now(),
+            reviewed_at: None,
+            reviewed_by: None,
+        };
+        let proposal_id = state
+            .storage
+            .submit_new_entity_proposal(EntityType::Person, &payload, &submitted_by)
+            .await?;
+        imported.push(serde_json::json!({
+            "external_id": hit.external_id,
+            "label": hit.label,
+            "proposal_id": proposal_id,
+        }));
+    }
+
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "connector": name,
+            "root": fragment.root,
+            "imported": imported,
+            "linked": linked,
+        })),
+    ))
 }

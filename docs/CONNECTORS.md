@@ -17,17 +17,22 @@ Connectors come in two roles, and the type system distinguishes them via
 | Role | What it does | Connectors today | Where results go |
 |------|--------------|------------------|------------------|
 | **Search / match** | Query records or places for candidates; deterministic scoring | `freeuk`, `wikidata`, `postcodes`, `usgs`, `familysearch` (person search) | `POST /connectors/{name}/search` → hits → `POST /connectors/{name}/stage` → staging proposals |
-| **Tree link / import** | Fetch an external tree fragment (a person + relatives) and link it to a local entity, or review it for import | `familysearch` (`TreeLink`) | `POST /connectors/{name}/link` → `TreeFragment`; with `entity_id` also stages an `external_ref` proposal |
+| **Tree link / import** | Fetch an external tree fragment (a person + relatives), link it to a local entity, and/or stage its people as new entities | `familysearch` (`TreeLink`) | `POST /connectors/{name}/link` → `TreeFragment` (+ optional staged `external_ref`); `POST /connectors/{name}/import` → one **new-entity** staging proposal per person |
 
 - **Link** = stage an `external_ref` assertion (`{connector, external_id, url}`)
   on an existing entity, with the same Source/Citation provenance as staged
   search hits.
-- **Import** (bring external people in as new entities) is a later phase on
-  top of the same staging mechanism — a "propose new entity" variant of the
-  staging queue. Bulk GEDCOM import from disk stays a manual
+- **Import** = stage one `new_entity` proposal per fragment person
+  (`proposal_kind = "new_entity"` in the staging queue, payload =
+  `{data: <entity json>, extra_assertions: [...]}`). Approving the proposal
+  creates the entity with that id, records its primary name/gender as
+  confirmed assertions, and attaches the extra assertions as proposals.
+  With `link_entity_id`, the fragment root is linked to that entity instead
+  of being imported. Bulk GEDCOM import from disk stays a manual
   import/export feature, not a connector.
 
-Search-only connectors simply don't list `TreeLink` and `/link` returns 400.
+Search-only connectors simply don't list `TreeLink`; `/link` and `/import`
+return 400.
 
 ---
 
@@ -71,9 +76,19 @@ crates/api/src/routes/connectors.rs
 ├── POST /api/v1/connectors/{name}/search   {entity_type: person|place, ...}
 ├── POST /api/v1/connectors/{name}/stage    {entity_id, entity_type, hit}
 │                                           → staging proposals (201)
-└── POST /api/v1/connectors/{name}/link     {external_id, generations, entity_id?}
-                                            → TreeFragment (+ staged external_ref)
+├── POST /api/v1/connectors/{name}/link     {external_id, generations, entity_id?}
+│                                           → TreeFragment (+ staged external_ref)
+└── POST /api/v1/connectors/{name}/import   {external_id, generations, link_entity_id?}
+                                            → new-entity staging proposals (201)
 ```
+
+### New-entity staging proposals
+
+Migration `V006` adds `proposal_kind` (`field` | `new_entity`) to
+`staging_queue`. `submit_new_entity_proposal` allocates the proposed entity
+id up-front; accepting the proposal (`POST /api/v1/staging/{id}/approve`)
+creates the entity row in the same transaction and attaches the payload's
+`extra_assertions`.
 
 ### The `Connector` trait
 

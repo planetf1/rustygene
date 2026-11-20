@@ -177,6 +177,34 @@ pub struct JsonImportReport {
     pub research_log_entries_imported: usize,
 }
 
+/// Field name used on the assertion of a new-entity proposal.
+pub const NEW_ENTITY_FIELD: &str = "__new_entity__";
+
+/// What a staging proposal proposes: a field change on an existing entity,
+/// or creation of a whole new entity (tree import from connectors).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum ProposalKind {
+    Field,
+    NewEntity,
+}
+
+impl ProposalKind {
+    pub fn as_db(&self) -> &'static str {
+        match self {
+            Self::Field => "field",
+            Self::NewEntity => "new_entity",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Result<Self, String> {
+        match value {
+            "field" => Ok(Self::Field),
+            "new_entity" => Ok(Self::NewEntity),
+            other => Err(format!("unknown proposal_kind: {other}")),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct StagingProposal {
     pub id: EntityId,
@@ -184,6 +212,7 @@ pub struct StagingProposal {
     pub entity_id: EntityId,
     pub entity_type: EntityType,
     pub field: String,
+    pub proposal_kind: ProposalKind,
     pub status: AssertionStatus,
     pub submitted_at: String,
     pub submitted_by: String,
@@ -411,6 +440,17 @@ pub trait Storage {
         entity_type: EntityType,
         field: &str,
         assertion: &JsonAssertion,
+        submitted_by: &str,
+    ) -> Result<EntityId, StorageError>;
+    /// Stage a proposal to create a whole new entity (e.g. a person imported
+    /// from a connector tree fragment). `payload.value` must be
+    /// `{ "data": <entity json>, "extra_assertions": [{field, value, ...}] }`
+    /// and `payload.entity_id` is ignored in favour of a fresh id that becomes
+    /// the proposed entity's id on accept.
+    async fn submit_new_entity_proposal(
+        &self,
+        entity_type: EntityType,
+        payload: &JsonAssertion,
         submitted_by: &str,
     ) -> Result<EntityId, StorageError>;
     async fn list_staging_proposals(

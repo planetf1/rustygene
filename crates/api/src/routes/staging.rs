@@ -68,6 +68,8 @@ struct StagingProposalResponse {
     id: EntityId,
     entity_type: String,
     entity_id: EntityId,
+    /// "field" (change on existing entity) or "new_entity" (proposed new entity).
+    proposal_kind: String,
     proposed_field: String,
     proposed_value: Value,
     current_value: Option<Value>,
@@ -389,6 +391,7 @@ async fn materialize_staging_response(
         id: proposal.id,
         entity_type: entity_type_label(proposal.entity_type),
         entity_id: proposal.entity_id,
+        proposal_kind: proposal.proposal_kind.as_db().to_string(),
         proposed_field: proposal.field,
         proposed_value: assertion.value,
         current_value,
