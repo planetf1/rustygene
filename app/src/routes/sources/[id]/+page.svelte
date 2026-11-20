@@ -25,7 +25,8 @@
     publication_info?: string | null;
     abbreviation?: string | null;
     repository_refs: Array<{ repository_id: string; call_number?: string | null; media_type?: string | null }>;
-    citations: Citation[];
+    // absent unless the API is called with ?include_citations=true
+    citations?: Citation[] | null;
   };
 
   type ResearchLogEntry = {
@@ -103,7 +104,7 @@
       kind: 'repository' as const
     }));
 
-    const citationNodes = detail.citations.map((citation) => ({
+    const citationNodes = (detail.citations ?? []).map((citation) => ({
       id: `citation-${citation.id}`,
       label: citation.page ? `${citation.id} (p.${citation.page})` : citation.id,
       href: withNavContext(`/citations/${citation.id}`),
@@ -139,7 +140,7 @@
     error = '';
     try {
       const [sourceDetail, repositoryRows] = await Promise.all([
-        api.get<SourceDetail>(`/api/v1/sources/${id}`),
+        api.get<SourceDetail>(`/api/v1/sources/${id}?include_citations=true`),
         api.get<Repository[]>(`/api/v1/repositories?limit=500&offset=0`)
       ]);
       detail = sourceDetail;
