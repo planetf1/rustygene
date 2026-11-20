@@ -26,6 +26,7 @@ sha2 = "0.10"
 dirs = "6"
 ammonia = "4"
 rustygene-core = { path = "../core" }
+rustygene-connectors = { path = "../connectors" }
 rustygene-storage = { path = "../storage" }
 rustygene-gedcom = { path = "../gedcom" }
 rusqlite = "0.33"

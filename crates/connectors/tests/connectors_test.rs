@@ -1,0 +1,150 @@
+//! Offline tests for connectors: freeuk runs against a real (temp) SQLite
+//! sidecar built from a CSV fixture; HTTP connectors run against recorded
+//! JSON fixtures via `Transport::Fixture`.
+
+use std::path::PathBuf;
+
+use rustygene_connectors::freeuk::{build_index, FreeUkIndexConnector};
+use rustygene_connectors::postcodes::PostcodesIoConnector;
+use rustygene_connectors::wikidata::WikidataConnector;
+use rustygene_connectors::{Connector, ConnectorRegistry, PersonQuery, PlaceQuery, Transport};
+
+fn fixtures_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
+}
+
+#[tokio::test]
+async fn freeuk_sidecar_search_scores_and_suggests() {
+    let tmp = tempfile::tempdir().unwrap();
+    let db = tmp.path().join("freeuk.db");
+    let csv = fixtures_dir().join("freeuk_sample.csv");
+    let n = build_index(&db, &[(&csv, "freebmd")]).unwrap();
+    assert_eq!(n, 4);
+
+    let conn = FreeUkIndexConnector::new(db, Transport::Fixture(fixtures_dir())).unwrap();
+    let hits = conn
+        .search_person(&PersonQuery {
+            given_names: Some("John Fitzgerald".to_string()),
+            surname: "Kennedy".to_string(),
+            year: Some(1917),
+            event: Some("birth".to_string()),
+            place: Some("Newton".to_string()),
+        })
+        .await
+        .unwrap();
+
+    assert!(!hits.is_empty(), "expected hits for Kennedy birth 1917");
+    let top = &hits[0];
+    assert_eq!(top.connector, "freeuk");
+    assert!(top.label.contains("Kennedy"));
+    assert!(
+        top.score > 0.9,
+        "top hit score {}, hit {:?}",
+        top.score,
+        top.label
+    );
+    assert!(top.url.is_some());
+    assert!(
+        top.suggested_assertions
+            .iter()
+            .any(|s| s.field == "birth_year"),
+        "expected a birth_year suggestion: {:?}",
+        top.suggested_assertions
+    );
+    // every suggestion is below auto-promote threshold
+    assert!(top.suggested_assertions.iter().all(|s| s.confidence < 1.0));
+
+    // a death query must not return the birth row
+    let deaths = conn
+        .search_person(&PersonQuery {
+            surname: "Kennedy".to_string(),
+            event: Some("death".to_string()),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+    assert!(deaths.iter().all(|h| h.source_payload["event"] == "death"));
+}
+
+#[tokio::test]
+async fn wikidata_person_search_uses_fixture() {
+    let transport = Transport::Fixture(fixtures_dir().join("wikidata"));
+    let conn = WikidataConnector::new(transport);
+    let hits = conn
+        .search_person(&PersonQuery {
+            surname: "Kennedy".to_string(),
+            given_names: Some("John".to_string()),
+            year: Some(1917),
+            event: Some("birth".to_string()),
+            place: None,
+        })
+        .await
+        .unwrap();
+    assert!(!hits.is_empty());
+    let top = &hits[0];
+    assert_eq!(top.connector, "wikidata");
+    assert!(
+        top.external_id.starts_with('Q'),
+        "expected QID, got {}",
+        top.external_id
+    );
+    assert!(top
+        .url
+        .as_deref()
+        .unwrap_or("")
+        .contains("wikidata.org/wiki/"));
+    assert!(top
+        .suggested_assertions
+        .iter()
+        .any(|s| s.field == "birth_date"));
+}
+
+#[tokio::test]
+async fn postcodes_postcode_lookup_uses_fixture() {
+    let transport = Transport::Fixture(fixtures_dir().join("postcodes-lookup"));
+    let conn = PostcodesIoConnector::new(transport);
+    let hits = conn
+        .search_place(&PlaceQuery {
+            name: String::new(),
+            country: Some("GB".to_string()),
+            postcode: Some("SW1A 1AA".to_string()),
+        })
+        .await
+        .unwrap();
+    assert_eq!(hits.len(), 1);
+    let hit = &hits[0];
+    assert!(hit.latitude.is_some() && hit.longitude.is_some());
+    assert!(hit.label.contains("Westminster"));
+    assert!(hit.label.contains("SW1A 1AA"));
+}
+
+#[tokio::test]
+async fn postcodes_place_name_search_uses_fixture() {
+    let transport = Transport::Fixture(fixtures_dir().join("postcodes-places"));
+    let conn = PostcodesIoConnector::new(transport);
+    let hits = conn
+        .search_place(&PlaceQuery {
+            name: "Westminster".to_string(),
+            country: Some("GB".to_string()),
+            postcode: None,
+        })
+        .await
+        .unwrap();
+    assert!(!hits.is_empty());
+    assert_eq!(hits[0].label, "Westminster");
+    assert!(hits[0].score > 0.9);
+}
+
+#[test]
+fn registry_lists_connectors_and_resolves_by_name() {
+    let reg = ConnectorRegistry::new(vec![
+        std::sync::Arc::new(WikidataConnector::new(Transport::Fixture(fixtures_dir()))),
+        std::sync::Arc::new(PostcodesIoConnector::new(
+            Transport::Fixture(fixtures_dir()),
+        )),
+    ]);
+    let infos = reg.list();
+    assert_eq!(infos.len(), 2);
+    assert!(reg.get("WIKIDATA").is_some(), "lookup is case-insensitive");
+    assert!(reg.get("nope").is_none());
+}

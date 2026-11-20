@@ -1,0 +1,21 @@
+{
+  "head": { "vars": ["person", "personLabel", "dob", "dod", "pobLabel"] },
+  "results": {
+    "bindings": [
+      {
+        "person": { "type": "uri", "value": "http://www.wikidata.org/entity/Q61" },
+        "personLabel": { "type": "literal", "value": "John F. Kennedy" },
+        "dob": { "type": "literal", "value": "1917-05-29T00:00:00Z" },
+        "dod": { "type": "literal", "value": "1963-11-22T00:00:00Z" },
+        "pobLabel": { "type": "literal", "value": "Brookline" }
+      },
+      {
+        "person": { "type": "uri", "value": "http://www.wikidata.org/entity/Q76215" },
+        "personLabel": { "type": "literal", "value": "Joseph P. Kennedy Sr." },
+        "dob": { "type": "literal", "value": "1888-07-20T00:00:00Z" },
+        "dod": { "type": "literal", "value": "1969-11-18T00:00:00Z" },
+        "pobLabel": { "type": "literal", "value": "Boston" }
+      }
+    ]
+  }
+}

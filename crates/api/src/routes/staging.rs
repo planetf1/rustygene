@@ -470,7 +470,7 @@ async fn get_staging_proposal_by_id(
         .ok_or_else(|| ApiError::not_found(format!("staging proposal not found: {proposal_id}")))
 }
 
-fn parse_entity_type(raw: &str) -> Result<EntityType, ApiError> {
+pub(crate) fn parse_entity_type(raw: &str) -> Result<EntityType, ApiError> {
     match raw.trim().to_ascii_lowercase().as_str() {
         "person" => Ok(EntityType::Person),
         "family" => Ok(EntityType::Family),

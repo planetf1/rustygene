@@ -6,7 +6,8 @@ members = [
     "crates/storage",
     "crates/gedcom",
     "crates/cli",
-    "crates/api"
+    "crates/api",
+    "crates/connectors"
 ]
 
 [workspace.package]

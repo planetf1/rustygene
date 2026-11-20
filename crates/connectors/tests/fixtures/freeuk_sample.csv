@@ -1,0 +1,5 @@
+source,event,surname,given,year,district,volume,page
+freebmd,birth,Kennedy,John Fitzgerald,1917,Newton,9c,1234
+freebmd,birth,Kennedy,Joseph Patrick,1892,Brookline,6a,55
+freebmd,death,Kennedy,John Fitzgerald,1963,Dallas,vol9d,777
+freecen,census,Kennedy,Mary,1901,Boston,ED 42,page 9

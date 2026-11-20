@@ -191,6 +191,7 @@ pub struct AppState {
     pub slow_consumer_drop_threshold: u64,
     pub request_metrics: Arc<Mutex<RequestMetrics>>,
     pub debug_logs: Arc<Mutex<VecDeque<DebugLogEntry>>>,
+    pub connectors: Arc<rustygene_connectors::ConnectorRegistry>,
 }
 
 impl AppState {
@@ -238,7 +239,14 @@ impl AppState {
             slow_consumer_drop_threshold,
             request_metrics: Arc::new(Mutex::new(RequestMetrics::default())),
             debug_logs: Arc::new(Mutex::new(VecDeque::with_capacity(DEBUG_LOG_CAPACITY))),
+            connectors: Arc::new(rustygene_connectors::ConnectorRegistry::from_env()),
         })
+    }
+
+    /// Override the connector registry (used by tests to inject fixtures).
+    pub fn with_connectors(mut self, registry: rustygene_connectors::ConnectorRegistry) -> Self {
+        self.connectors = Arc::new(registry);
+        self
     }
 
     pub fn with_default_cors(
@@ -478,6 +486,7 @@ pub fn build_router(state: AppState) -> Router {
         .nest("/api/v1/entities", routes::media::entity_router())
         .nest("/api/v1/assertions", routes::assertions::router())
         .nest("/api/v1/staging", routes::staging::router())
+        .nest("/api/v1/connectors", routes::connectors::router())
         .nest("/api/v1/backup", routes::backup::router())
         .nest("/api/v1/sandboxes", routes::sandboxes::router())
         .nest("/api/v1/debug", routes::debug::router())

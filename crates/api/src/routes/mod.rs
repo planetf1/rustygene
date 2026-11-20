@@ -1,6 +1,7 @@
 pub mod assertions;
 pub mod backup;
 pub mod citations;
+pub mod connectors;
 pub mod debug;
 pub mod events;
 pub mod events_sse;

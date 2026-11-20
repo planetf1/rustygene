@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "result": {
+    "postcode": "SW1A 1AA",
+    "latitude": 51.501009,
+    "longitude": -0.141588,
+    "admin_district": "Westminster",
+    "admin_county": "Greater London",
+    "country": "England"
+  }
+}

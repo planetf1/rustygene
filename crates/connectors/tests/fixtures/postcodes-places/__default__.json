@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "result": [
+    { "code": "E09000033", "name": "Westminster", "latitude": 51.5, "longitude": -0.12 },
+    { "code": "E09000001", "name": "City of London", "latitude": 51.51, "longitude": -0.09 }
+  ]
+}
