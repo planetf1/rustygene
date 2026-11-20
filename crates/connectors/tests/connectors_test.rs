@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use rustygene_connectors::freeuk::{build_index, FreeUkIndexConnector};
 use rustygene_connectors::postcodes::PostcodesIoConnector;
+use rustygene_connectors::usgs::UsgsGnisConnector;
 use rustygene_connectors::wikidata::WikidataConnector;
 use rustygene_connectors::{Connector, ConnectorRegistry, PersonQuery, PlaceQuery, Transport};
 
@@ -108,6 +109,7 @@ async fn postcodes_postcode_lookup_uses_fixture() {
             name: String::new(),
             country: Some("GB".to_string()),
             postcode: Some("SW1A 1AA".to_string()),
+            region: None,
         })
         .await
         .unwrap();
@@ -127,12 +129,52 @@ async fn postcodes_place_name_search_uses_fixture() {
             name: "Westminster".to_string(),
             country: Some("GB".to_string()),
             postcode: None,
+            region: None,
         })
         .await
         .unwrap();
     assert!(!hits.is_empty());
     assert_eq!(hits[0].label, "Westminster");
     assert!(hits[0].score > 0.9);
+}
+
+#[tokio::test]
+async fn usgs_place_search_uses_fixture_and_filters_country() {
+    let transport = Transport::Fixture(fixtures_dir().join("usgs"));
+    let conn = UsgsGnisConnector::new(transport);
+
+    let hits = conn
+        .search_place(&PlaceQuery {
+            name: "Brookline".to_string(),
+            country: Some("US".to_string()),
+            postcode: None,
+            region: Some("MA".to_string()),
+        })
+        .await
+        .unwrap();
+    assert!(!hits.is_empty());
+    // Exact name match scores 1.0 and sorts first.
+    assert_eq!(hits[0].score, 1.0);
+    assert!(hits[0].label.contains("Brookline"));
+    assert!(hits[0].label.contains("MA"));
+    assert!(hits[0].latitude.is_some() && hits[0].longitude.is_some());
+    assert!(hits[0]
+        .url
+        .as_deref()
+        .unwrap_or("")
+        .contains("gaz-domestic"));
+
+    // Non-US country → empty (GNIS is USA-only).
+    let hits = conn
+        .search_place(&PlaceQuery {
+            name: "Brookline".to_string(),
+            country: Some("GB".to_string()),
+            postcode: None,
+            region: None,
+        })
+        .await
+        .unwrap();
+    assert!(hits.is_empty());
 }
 
 #[test]

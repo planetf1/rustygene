@@ -18,6 +18,7 @@
 pub mod freeuk;
 pub mod postcodes;
 pub mod scoring;
+pub mod usgs;
 pub mod wikidata;
 
 use std::path::PathBuf;
@@ -32,6 +33,7 @@ pub use rustygene_core;
 
 pub use freeuk::FreeUkIndexConnector;
 pub use postcodes::PostcodesIoConnector;
+pub use usgs::UsgsGnisConnector;
 pub use wikidata::WikidataConnector;
 
 /// What kind of data a connector serves.
@@ -67,6 +69,9 @@ pub struct PlaceQuery {
     pub name: String,
     pub country: Option<String>,
     pub postcode: Option<String>,
+    /// Sub-country hint: US state code ("MA"), UK county, etc.
+    #[serde(default)]
+    pub region: Option<String>,
 }
 
 /// One suggested assertion derived from a hit. Staged via the staging queue.
@@ -276,6 +281,9 @@ impl ConnectorRegistry {
 
         // postcodes.io — no key required (UK postcodes).
         connectors.push(Arc::new(PostcodesIoConnector::new(transport.clone())));
+
+        // USGS GNIS — no key required (USA place names).
+        connectors.push(Arc::new(UsgsGnisConnector::new(transport)));
 
         // Optional keyed connectors can be added here as they are built
         // (e.g. RUSTYGENE_CONNECTOR_TNA_KEY for TNA Discovery).

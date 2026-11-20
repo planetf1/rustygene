@@ -1,0 +1,37 @@
+{
+  "features": [
+    {
+      "attributes": {
+        "feature_id": 186605,
+        "feature_name": "Brookline",
+        "feature_class": "Civil",
+        "state_alpha": "MA",
+        "county_name": "Norfolk",
+        "prim_lat_dec": 42.33148,
+        "prim_long_dec": -71.14931
+      }
+    },
+    {
+      "attributes": {
+        "feature_id": 186773,
+        "feature_name": "Brookline",
+        "feature_class": "Populated Place",
+        "state_alpha": "KY",
+        "county_name": "Jefferson",
+        "prim_lat_dec": 38.20898,
+        "prim_long_dec": -85.70206
+      }
+    },
+    {
+      "attributes": {
+        "feature_id": 195000,
+        "feature_name": "Brookline Village",
+        "feature_class": "Civil",
+        "state_alpha": "MA",
+        "county_name": "Norfolk",
+        "prim_lat_dec": 42.33037,
+        "prim_long_dec": -71.12575
+      }
+    }
+  ]
+}

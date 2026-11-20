@@ -102,11 +102,13 @@ applies the assertion to the entity with the citation attached.
 
 | Connector    | Kind    | Data                                   | Auth/cost | Config |
 |--------------|---------|----------------------------------------|-----------|--------|
-| `freeuk`     | Records | FreeBMD/FreeCEN/FreeREG CSV exports in a local sidecar SQLite index | free (you download the CSVs) | `RUSTYGENE_CONNECTOR_FREEUK_INDEX=<path.db>` |
-| `wikidata`   | Tree    | Wikidata SPARQL (people + places)      | free, no key | always on (live) |
+| `freeuk`     | Records | FreeBMD/FreeCEN/FreeREG CSV exports in a local sidecar SQLite index (UK+Ireland) | free (you download the CSVs) | `RUSTYGENE_CONNECTOR_FREEUK_INDEX=<path.db>` |
+| `wikidata`   | Tree    | Wikidata SPARQL (people + places, worldwide incl. USA) | free, no key | always on (live) |
 | `postcodes`  | Places  | postcodes.io (UK postcode lookup + place search) | free, no key, rate-limited | always on (live) |
+| `usgs`       | Places  | USGS GNIS / National Map Gazetteer (USA place names → county/state/lat-long) | free, no key | always on (live) |
 
-Disable everything with `RUSTYGENE_CONNECTORS_DISABLED=1`.
+Disable individual connectors with a comma-separated list, e.g.
+`RUSTYGENE_CONNECTORS_DISABLED=freeuk,usgs`.
 
 ### Free* sidecar index (`freeuk`)
 
@@ -131,20 +133,40 @@ hit payload so staged citations point at the exact register page.
 
 ---
 
-## UK/Ireland source priorities (roadmap)
+## Geographic source priorities (roadmap)
 
-Focus is **UK + Ireland**. France is only a one-off (one relative) and is
-covered by the INSEE décès file below.
+Primary focus is **UK + Ireland**, with **USA** included (see below). France is
+only a one-off (one relative) and is covered by the INSEE décès file.
+
+### UK / Ireland
 
 | Priority | Source | What it gives | Access |
 |----------|--------|---------------|--------|
 | 1 | FreeBMD / FreeCEN / FreeREG (sidecar index, built above) | UK&I civil BMD indexes 1837–1983 | free CSV download |
 | 2 | WikiTree API | shared tree, hints, profiles | free with account |
 | 3 | Wikidata SPARQL (built) | notable people, places | free |
-| 4 | The National Archives Discovery API | UK archive catalogue references | free API key |
-| 5 | postcodes.io + ONS Postcode Directory | UK place/postcode resolution | free |
+| 4 | The National Archives Discovery API | UK archive catalogue references | free API key (`RUSTYGENE_CONNECTOR_TNA_KEY`) |
+| 5 | postcodes.io (built) + ONS Postcode Directory | UK place/postcode resolution | free |
 | 6 | data.gov.ie / GRO Ireland + Logainm (placenames) | Ireland records & Irish placenames | free |
-| — | INSEE "Fichier des décès" (data.gouv.fr) | France décès (one-off for one relative) | free bulk file |
+
+### USA
+
+| Priority | Source | What it gives | Access |
+|----------|--------|---------------|--------|
+| 1 | USGS GNIS via The National Map Gazetteer (**built**, `usgs`) | USA place names → county, state, lat/long | free, no key (ArcGIS REST) |
+| 2 | Wikidata SPARQL (built) | notable US people/places | free |
+| 3 | Census Bureau API (incl. the public-domain **1940 census**) | US census person records | free API key (`api.data.gov` signup) |
+| 4 | NARA Catalog API | US federal archive/holdings references (incl. census schedules, military) | free API key (`api.data.gov` signup) |
+| 5 | Library of Congress — Chronicling America / loc.gov APIs | US newspapers & photo collections | free, key optional |
+
+### France (one-off)
+
+| Source | What it gives | Access |
+|--------|---------------|--------|
+| INSEE "Fichier des décès" (data.gouv.fr) | France décès records — one relative | free bulk file |
+
+Note: `PlaceQuery.region` carries a sub-country hint (US state code for `usgs`,
+county for UK connectors) so the same search API serves all geographies.
 
 Most commercial sources (Ancestry, Findmypast, MyHeritage, Geneanet…) either
 charge subscription fees or do not offer sensible programmatic API access, so

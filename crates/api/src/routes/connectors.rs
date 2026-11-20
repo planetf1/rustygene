@@ -58,6 +58,8 @@ struct SearchRequest {
     postcode: Option<String>,
     #[serde(default)]
     country: Option<String>,
+    #[serde(default)]
+    region: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -134,6 +136,7 @@ async fn search_connector(
                     name: place_name.unwrap_or_default(),
                     country: request.country.clone(),
                     postcode: request.postcode.clone(),
+                    region: request.region.clone(),
                 })
                 .await
                 .map_err(|e| ApiError::internal(format!("connector {name} failed: {e}")))?;
