@@ -112,6 +112,23 @@
       .filter((token) => Boolean(token));
   }
 
+  function formatFuzzyDate(value: unknown): string {
+    if (typeof value === 'string') {
+      return value || 'unknown';
+    }
+    if (value && typeof value === 'object') {
+      const d = value as { year?: number; month?: number | null; day?: number | null };
+      if (typeof d.year === 'number') {
+        const pad = (n: number) => String(n).padStart(2, '0');
+        if (d.month != null && d.day != null) return `${d.year}-${pad(d.month)}-${pad(d.day)}`;
+        if (d.month != null) return `${d.year}-${pad(d.month)}`;
+        return String(d.year);
+      }
+    }
+    return 'unknown';
+  }
+
+  // The API returns DateValue as { type: "Exact" | "Range" | ... } (serde tag).
   function formatDate(value: unknown): string {
     if (value === null || value === undefined) {
       return 'unknown';
@@ -129,13 +146,20 @@
       }
 
       if (kind === 'exact') {
-        return String(record.date ?? 'unknown');
+        return formatFuzzyDate(record.date);
       }
 
-      if (kind === 'between' || kind === 'range') {
-        const from = String(record.from ?? record.start ?? '?');
-        const to = String(record.to ?? record.end ?? '?');
-        return `${from} to ${to}`;
+      if (kind === 'before' || kind === 'after' || kind === 'about' || kind === 'tolerance') {
+        const prefix = kind === 'before' ? 'bef. ' : kind === 'after' ? 'aft. ' : 'abt. ';
+        return prefix + formatFuzzyDate(record.date);
+      }
+
+      if (kind === 'range' || kind === 'between') {
+        return `${formatFuzzyDate(record.from ?? record.start)} to ${formatFuzzyDate(record.to ?? record.end)}`;
+      }
+
+      if (kind === 'quarter') {
+        return `Q${String(record.quarter ?? '?')} ${String(record.year ?? '?')}`;
       }
     }
 

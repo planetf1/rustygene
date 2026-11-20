@@ -12,7 +12,41 @@ export class ApiError extends Error {
   }
 }
 
-let baseUrl = 'http://localhost:3000';
+// ?api=http://host:port overrides the API base (useful for browser-mode dev;
+// inside the Tauri webview the embedded port is discovered via get_api_port)
+let baseUrl =
+  (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('api')) ||
+  'http://localhost:3000';
+
+// The API serialises errors as { error: { type, message, details? } } (see
+// crates/api/src/errors.rs). Tolerate the older flat { message | error, code } shape too.
+type ApiErrorPayload = {
+  message?: unknown;
+  code?: unknown;
+  error?: unknown;
+} | null;
+
+function apiErrorFromPayload(method: string, path: string, status: number, payload: ApiErrorPayload): ApiError {
+  const errBody = payload?.error;
+  const message =
+    (typeof errBody === 'object' && errBody !== null ? (errBody as { message?: unknown }).message : undefined) ??
+    (typeof errBody === 'string' ? errBody : undefined) ??
+    (typeof payload?.message === 'string' ? payload.message : undefined) ??
+    `${method} ${path} failed`;
+  const code =
+    (typeof errBody === 'object' && errBody !== null ? (errBody as { type?: unknown }).type : undefined) ??
+    (typeof payload?.code === 'string' ? payload.code : undefined) ??
+    'request_failed';
+  return new ApiError(String(message), String(code), status);
+}
+
+async function readErrorPayload(response: Response): Promise<ApiErrorPayload> {
+  try {
+    return (await response.json()) as ApiErrorPayload;
+  } catch {
+    return null;
+  }
+}
 
 const API_PORT_INIT_TIMEOUT_MS = 30_000;
 const API_PORT_INIT_RETRY_MS = 200;
@@ -132,19 +166,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   }
 
   if (!response.ok) {
-    let payload: { message?: string; error?: string; code?: string } | null = null;
-
-    try {
-      payload = (await response.json()) as { message?: string; error?: string; code?: string };
-    } catch {
-      payload = null;
-    }
-
-    throw new ApiError(
-      payload?.message ?? payload?.error ?? `${method} ${path} failed`,
-      payload?.code ?? 'request_failed',
-      response.status
-    );
+    throw apiErrorFromPayload(method, path, response.status, await readErrorPayload(response));
   }
 
   if (response.status === 204) {
@@ -170,19 +192,7 @@ async function upload<T>(path: string, formData: FormData): Promise<T> {
   }
 
   if (!response.ok) {
-    let payload: { message?: string; error?: string; code?: string } | null = null;
-
-    try {
-      payload = (await response.json()) as { message?: string; error?: string; code?: string };
-    } catch {
-      payload = null;
-    }
-
-    throw new ApiError(
-      payload?.message ?? payload?.error ?? `POST ${path} failed`,
-      payload?.code ?? 'request_failed',
-      response.status
-    );
+    throw apiErrorFromPayload('POST', path, response.status, await readErrorPayload(response));
   }
 
   if (response.status === 204) {
@@ -206,19 +216,7 @@ async function download(path: string): Promise<{ blob: Blob; fileName: string | 
   }
 
   if (!response.ok) {
-    let payload: { message?: string; error?: string; code?: string } | null = null;
-
-    try {
-      payload = (await response.json()) as { message?: string; error?: string; code?: string };
-    } catch {
-      payload = null;
-    }
-
-    throw new ApiError(
-      payload?.message ?? payload?.error ?? `GET ${path} failed`,
-      payload?.code ?? 'request_failed',
-      response.status
-    );
+    throw apiErrorFromPayload('GET', path, response.status, await readErrorPayload(response));
   }
 
   const disposition = response.headers.get('content-disposition') ?? '';

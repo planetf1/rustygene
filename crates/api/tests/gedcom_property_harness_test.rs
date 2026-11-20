@@ -296,3 +296,52 @@ async fn gedcom_driven_api_property_harness() {
         server.shutdown().await.expect("shutdown server");
     }
 }
+
+/// Regression: GEDCOM-imported dates are stored with a lowercased `type` tag
+/// (e.g. {"type":"textual",...}); reading events back used to 500 with
+/// "unknown variant `textual`" and the UI showed [object Object].
+#[tokio::test]
+async fn gedcom_imported_textual_dates_read_back_via_events_api() {
+    let gedcom =
+        "0 HEAD\n1 SOUR test\n0 @I1@ INDI\n1 NAME John /Doe/\n1 BIRT\n2 DATE ABT 1900\n0 TRLR\n";
+
+    let backend = in_memory_backend();
+    let state = AppState::with_default_cors_sqlite(backend, 0).expect("build app state");
+    let server = start_server(state, 0).await.expect("start server");
+    let client = reqwest::Client::new();
+    let base_url = format!("http://{}", server.local_addr);
+
+    let part = reqwest::multipart::Part::text(gedcom.to_string()).file_name("textual-date.ged");
+    let form = reqwest::multipart::Form::new()
+        .text("format", "gedcom")
+        .part("file", part);
+
+    let accepted = client
+        .post(format!("{base_url}/api/v1/import"))
+        .multipart(form)
+        .send()
+        .await
+        .expect("submit import");
+    assert_eq!(accepted.status(), StatusCode::ACCEPTED);
+    let accepted_body: ImportAcceptedResponse = accepted.json().await.expect("accepted response");
+    wait_for_import_completion(&client, &base_url, &accepted_body.job_id).await;
+
+    let response = client
+        .get(format!("{base_url}/api/v1/events"))
+        .send()
+        .await
+        .expect("list events");
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "events list must not 500 on imported textual dates"
+    );
+    let events: serde_json::Value = response.json().await.expect("parse events");
+    let rows = events.as_array().expect("events is an array");
+    assert!(
+        rows.iter().any(|row| row["event_type"] == "Birth"),
+        "expected the imported Birth event, got: {rows:?}"
+    );
+
+    server.shutdown().await.expect("shutdown server");
+}

@@ -135,39 +135,33 @@ fn date_center(dv: &DateValue) -> Option<NaiveDate> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum DateValue {
-    Exact {
-        date: FuzzyDate,
-        calendar: Calendar,
-    },
+    // The GEDCOM importer stores the tag lowercased ("exact", "textual", ...),
+    // while serde's default is the PascalCase variant name. Accept both so
+    // imported rows can be read back.
+    #[serde(alias = "exact")]
+    Exact { date: FuzzyDate, calendar: Calendar },
+    #[serde(alias = "range")]
     Range {
         from: FuzzyDate,
         to: FuzzyDate,
         calendar: Calendar,
     },
-    Before {
-        date: FuzzyDate,
-        calendar: Calendar,
-    },
-    After {
-        date: FuzzyDate,
-        calendar: Calendar,
-    },
-    About {
-        date: FuzzyDate,
-        calendar: Calendar,
-    },
+    #[serde(alias = "before")]
+    Before { date: FuzzyDate, calendar: Calendar },
+    #[serde(alias = "after")]
+    After { date: FuzzyDate, calendar: Calendar },
+    #[serde(alias = "about")]
+    About { date: FuzzyDate, calendar: Calendar },
+    #[serde(alias = "tolerance")]
     Tolerance {
         date: FuzzyDate,
         plus_minus_days: u32,
         calendar: Calendar,
     },
-    Quarter {
-        year: i32,
-        quarter: u8,
-    },
-    Textual {
-        value: String,
-    },
+    #[serde(alias = "quarter")]
+    Quarter { year: i32, quarter: u8 },
+    #[serde(alias = "textual")]
+    Textual { value: String },
 }
 
 impl PartialOrd for DateValue {
@@ -304,5 +298,45 @@ mod tests {
 
         let deserialized: DateValue = serde_json::from_str(&json).unwrap();
         assert_eq!(deserialized, dv);
+    }
+
+    #[test]
+    fn test_date_value_accepts_lowercase_tags_from_gedcom_import() {
+        // The GEDCOM importer writes the `type` tag lowercased (see
+        // crates/gedcom/src/lib.rs date_to_json); rows stored that way must
+        // still deserialize when read back from SQLite.
+        let textual: DateValue =
+            serde_json::from_str(r#"{"type":"textual","value":"ABT 1900"}"#).unwrap();
+        assert_eq!(
+            textual,
+            DateValue::Textual {
+                value: "ABT 1900".to_string()
+            }
+        );
+
+        let exact: DateValue = serde_json::from_str(
+            r#"{"type":"exact","date":{"year":1850,"month":5,"day":1},"calendar":"gregorian"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            exact,
+            DateValue::Exact {
+                date: FuzzyDate::new(1850, Some(5), Some(1)),
+                calendar: Calendar::Gregorian,
+            }
+        );
+
+        let range: DateValue = serde_json::from_str(
+            r#"{"type":"range","from":{"year":1800,"month":null,"day":null},"to":{"year":1810,"month":null,"day":null},"calendar":"gregorian"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            range,
+            DateValue::Range {
+                from: FuzzyDate::new(1800, None, None),
+                to: FuzzyDate::new(1810, None, None),
+                calendar: Calendar::Gregorian,
+            }
+        );
     }
 }
