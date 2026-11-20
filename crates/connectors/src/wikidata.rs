@@ -36,11 +36,49 @@ impl WikidataConnector {
         }
     }
 
-    fn sparql_for_person(q: &PersonQuery) -> String {
-        let label = q.surname.replace(['\\', '"'], "");
+    /// Fast path: match the surname via the family-name property (P734) and
+    /// the given name via the given-name property (P735). Much cheaper than a
+    /// label CONTAINS scan over all of Wikidata.
+    fn sparql_for_person_fast(q: &PersonQuery) -> String {
+        let surname = q.surname.replace(['\\', '"'], "");
+        let given = q
+            .given_names
+            .as_deref()
+            .map(|g| g.replace(['\\', '"'], ""))
+            .unwrap_or_default();
+        let given_filter = if given.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "?person wdt:P735 ?gn. ?gn rdfs:label ?gnLabel. FILTER(LANG(?gnLabel) = \"en\") FILTER(CONTAINS(LCASE(?gnLabel), \"{}\"))",
+                given.to_lowercase()
+            )
+        };
+        Self::sparql_body(
+            q,
+            &format!("?person wdt:P734 ?fn. ?fn rdfs:label \"{surname}\"@en."),
+            &given_filter,
+        )
+    }
+
+    /// Fallback: full label CONTAINS scan (slow; WDQS may time out).
+    fn sparql_for_person_label_scan(q: &PersonQuery) -> String {
+        let label = q.surname.replace(['\\', '"'], "").to_lowercase();
+        Self::sparql_body(
+            q,
+            &format!(
+                "?person rdfs:label ?label. FILTER(LANG(?label) = \"en\") FILTER(CONTAINS(LCASE(?label), \"{label}\"))"
+            ),
+            "",
+        )
+    }
+
+    fn sparql_body(q: &PersonQuery, person_match: &str, extra: &str) -> String {
+        // ?dob is OPTIONAL, so the year bound must live in a FILTER that
+        // tolerates unbound ?dob (otherwise people without a dob vanish).
         let year_filter = match q.year {
             Some(y) => format!(
-                "AND ?dob >= \"{}-01-01\"^^xsd:dateTime && ?dob <= \"{}-12-31\"^^xsd:dateTime",
+                "FILTER(!BOUND(?dob) || (?dob >= \"{}-01-01\"^^xsd:dateTime && ?dob <= \"{}-12-31\"^^xsd:dateTime))",
                 y - 2,
                 y + 2
             ),
@@ -49,21 +87,37 @@ impl WikidataConnector {
         format!(
             r#"SELECT ?person ?personLabel ?dob ?dod ?pobLabel WHERE {{
   ?person wdt:P31 wd:Q5.
-  ?person rdfs:label ?label.
-  FILTER(LANG(?label) = "en")
-  FILTER(CONTAINS(LCASE(?label), "{label}"))
+  {person_match}
+  {extra}
   OPTIONAL {{ ?person wdt:P569 ?dob. }}
   OPTIONAL {{ ?person wdt:P570 ?dod. }}
-  OPTIONAL {{ ?person wdt:P19 ?pob. }}
+  OPTIONAL {{ ?person wdt:P19 ?pob. ?pob rdfs:label ?pobLabel. FILTER(LANG(?pobLabel) = "en") }}
   {year_filter}
   SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en". }}
 }} LIMIT 25"#,
-            label = label.to_lowercase(),
+            person_match = person_match,
+            extra = extra,
             year_filter = year_filter,
         )
     }
-}
 
+    async fn sparql_bindings(
+        &self,
+        sparql: &str,
+    ) -> Result<Vec<serde_json::Value>, ConnectorError> {
+        let url = format!(
+            "{}?query={}&format=json",
+            self.endpoint,
+            urlencoding_encode(sparql)
+        );
+        let body = self.transport.get_json(&url).await?;
+        Ok(body
+            .pointer("/results/bindings")
+            .and_then(|b| b.as_array())
+            .cloned()
+            .unwrap_or_default())
+    }
+}
 #[async_trait]
 impl crate::Connector for WikidataConnector {
     fn info(&self) -> ConnectorInfo {
@@ -85,18 +139,18 @@ impl crate::Connector for WikidataConnector {
         if q.surname.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let sparql = Self::sparql_for_person(q);
-        let url = format!(
-            "{}?query={}&format=json",
-            self.endpoint,
-            urlencoding_encode(&sparql)
-        );
-        let body = self.transport.get_json(&url).await?;
-        let bindings = body
-            .pointer("/results/bindings")
-            .and_then(|b| b.as_array())
-            .cloned()
+        // Try the fast family-name query first; fall back to a label scan if
+        // it errors (e.g. WDQS timeout) or returns nothing.
+        let mut bindings = self
+            .sparql_bindings(&Self::sparql_for_person_fast(q))
+            .await
             .unwrap_or_default();
+        if bindings.is_empty() {
+            bindings = self
+                .sparql_bindings(&Self::sparql_for_person_label_scan(q))
+                .await
+                .unwrap_or_default();
+        }
 
         let q_tokens: Vec<String> = {
             let mut t = name_tokens(&q.surname);

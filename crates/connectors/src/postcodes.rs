@@ -78,8 +78,10 @@ impl crate::Connector for PostcodesIoConnector {
             if let Ok(body) = self.transport.get_json(&url).await {
                 if let Some(arr) = body.get("result").and_then(|r| r.as_array()) {
                     for item in arr {
+                        // postcodes.io /places returns name_1 (not "name").
                         let label = item
-                            .get("name")
+                            .get("name_1")
+                            .or_else(|| item.get("name"))
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string();
