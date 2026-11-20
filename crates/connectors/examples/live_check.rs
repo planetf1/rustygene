@@ -1,5 +1,6 @@
 //! One-off live smoke check. Run: cargo run -p rustygene-connectors --example live_check
 
+use rustygene_connectors::nominatim::NominatimConnector;
 use rustygene_connectors::postcodes::PostcodesIoConnector;
 use rustygene_connectors::wikidata::WikidataConnector;
 use rustygene_connectors::{Connector, ConnectorRegistry, PersonQuery, PlaceQuery, Transport};
@@ -41,6 +42,25 @@ async fn main() {
             name: String::new(),
             country: Some("GB".to_string()),
             postcode: Some("SW1A 1AA".to_string()),
+            region: None,
+        })
+        .await
+    {
+        Ok(hits) => println!(
+            "{} hits; first: {:?}",
+            hits.len(),
+            hits.first().map(|h| &h.label)
+        ),
+        Err(e) => println!("ERROR: {e}"),
+    }
+
+    println!("\n== nominatim (OSM): worldwide place 'Killarney', Ireland ==");
+    let nom = NominatimConnector::new(t.clone());
+    match nom
+        .search_place(&PlaceQuery {
+            name: "Killarney".to_string(),
+            country: Some("IE".to_string()),
+            postcode: None,
             region: None,
         })
         .await

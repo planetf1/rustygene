@@ -151,6 +151,7 @@ applies the assertion to the entity with the citation attached.
 | `wikidata`   | Tree    | Wikidata SPARQL (people + places, worldwide incl. USA) | free, no key | always on (live) |
 | `postcodes`  | Places  | postcodes.io (UK postcode lookup + place search) | free, no key, rate-limited | always on (live) |
 | `usgs`       | Places  | USGS GNIS / National Map Gazetteer (USA place names → county/state/lat-long) | free, no key | always on (live) |
+| `nominatim`  | Places  | OpenStreetMap Nominatim (worldwide place search → lat/long, OSM link) | free, no key, 1 req/s policy | always on (live) |
 | `familysearch` | Tree  | FamilySearch tree person search (birth/death date+place) | free API key, rate-limited | `RUSTYGENE_CONNECTOR_FAMILYSEARCH_KEY=<key>` (else shows as disabled placeholder) |
 
 ## Configuration: Settings UI + config file
@@ -239,7 +240,11 @@ county for UK connectors) so the same search API serves all geographies.
 Most commercial sources (Ancestry, Findmypast, MyHeritage, Geneanet…) either
 charge subscription fees or do not offer sensible programmatic API access, so
 they are intentionally **not** connector targets; users can still paste links
-as citations manually.
+as citations manually. Everything built so far is free: keyless (wikidata,
+postcodes.io, USGS GNIS, Nominatim), free key (FamilySearch), or free bulk
+download (Free*, INSEE). Place coverage by geography: `postcodes` = UK
+postcodes/places, `usgs` = USA, `nominatim` = worldwide (incl. Ireland/France),
+`wikidata` = worldwide places too.
 
 ---
 

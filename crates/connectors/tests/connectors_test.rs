@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 use rustygene_connectors::familysearch::FamilySearchConnector;
 use rustygene_connectors::freeuk::{build_index, FreeUkIndexConnector};
+use rustygene_connectors::nominatim::NominatimConnector;
 use rustygene_connectors::postcodes::PostcodesIoConnector;
 use rustygene_connectors::usgs::UsgsGnisConnector;
 use rustygene_connectors::wikidata::WikidataConnector;
@@ -241,6 +242,29 @@ async fn familysearch_tree_fragment_uses_fixture_root_first() {
         .suggested_assertions
         .iter()
         .any(|s| s.field == "birth_place"));
+}
+
+#[tokio::test]
+async fn nominatim_place_search_uses_fixture_and_country_filter() {
+    let transport = Transport::Fixture(fixtures_dir().join("nominatim"));
+    let conn = NominatimConnector::new(transport);
+    let hits = conn
+        .search_place(&PlaceQuery {
+            name: "Westminster".to_string(),
+            country: Some("GB".to_string()),
+            postcode: None,
+            region: None,
+        })
+        .await
+        .unwrap();
+    assert!(!hits.is_empty());
+    assert!(hits[0].label.contains("Westminster"));
+    assert!(hits[0].latitude.is_some() && hits[0].longitude.is_some());
+    assert!(hits[0]
+        .url
+        .as_deref()
+        .unwrap_or("")
+        .contains("openstreetmap.org/relation/"));
 }
 
 #[test]

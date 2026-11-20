@@ -1,0 +1,20 @@
+[
+  {
+    "place_id": 235277,
+    "osm_type": "relation",
+    "osm_id": 175905,
+    "lat": "51.5009198",
+    "lon": "-0.1357",
+    "display_name": "Westminster, London, Greater London, England, United Kingdom",
+    "address": { "city": "London", "state": "England", "country": "United Kingdom", "country_code": "gb" }
+  },
+  {
+    "place_id": 235278,
+    "osm_type": "relation",
+    "osm_id": 175906,
+    "lat": "51.5014",
+    "lon": "-0.1419",
+    "display_name": "City of Westminster, Greater London, England, United Kingdom",
+    "address": { "city_district": "City of Westminster", "state": "England", "country": "United Kingdom", "country_code": "gb" }
+  }
+]

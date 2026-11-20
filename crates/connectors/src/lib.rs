@@ -18,6 +18,7 @@
 pub mod config;
 pub mod familysearch;
 pub mod freeuk;
+pub mod nominatim;
 pub mod postcodes;
 pub mod scoring;
 pub mod usgs;
@@ -36,6 +37,7 @@ pub use rustygene_core;
 
 pub use familysearch::FamilySearchConnector;
 pub use freeuk::FreeUkIndexConnector;
+pub use nominatim::NominatimConnector;
 pub use postcodes::PostcodesIoConnector;
 pub use usgs::UsgsGnisConnector;
 pub use wikidata::WikidataConnector;
@@ -439,6 +441,9 @@ impl ConnectorRegistry {
 
         // USGS GNIS — no key required (USA place names).
         connectors.push(Arc::new(UsgsGnisConnector::new(transport.clone())));
+
+        // OSM Nominatim — no key required, worldwide places (1 req/s policy).
+        connectors.push(Arc::new(NominatimConnector::new(transport.clone())));
 
         // FamilySearch tree search — free API key from developers.familysearch.org.
         match familysearch_key {
