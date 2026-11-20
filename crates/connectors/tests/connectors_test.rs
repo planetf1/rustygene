@@ -222,6 +222,27 @@ async fn familysearch_person_search_uses_fixture_and_suggests() {
         .all(|s| s.confidence < 1.0 && s.confidence > 0.0));
 }
 
+#[tokio::test]
+async fn familysearch_tree_fragment_uses_fixture_root_first() {
+    let transport = Transport::Fixture(fixtures_dir().join("familysearch-tree"));
+    let conn = FamilySearchConnector::new("fixture-key".to_string(), transport);
+    let fragment = conn
+        .fetch_tree_fragment("KWJY-Q4L", 2)
+        .await
+        .unwrap()
+        .expect("fragment");
+    assert_eq!(fragment.connector, "familysearch");
+    assert_eq!(fragment.root, "KWJY-Q4L");
+    assert_eq!(fragment.persons.len(), 3);
+    // Root first, with score 1.0.
+    assert_eq!(fragment.persons[0].external_id, "KWJY-Q4L");
+    assert_eq!(fragment.persons[0].score, 1.0);
+    assert!(fragment.persons[0]
+        .suggested_assertions
+        .iter()
+        .any(|s| s.field == "birth_place"));
+}
+
 #[test]
 fn registry_lists_connectors_and_resolves_by_name() {
     let reg = ConnectorRegistry::new(vec![

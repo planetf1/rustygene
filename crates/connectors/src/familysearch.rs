@@ -17,8 +17,8 @@ use async_trait::async_trait;
 
 use crate::scoring::{combine, name_score, name_tokens, year_score};
 use crate::{
-    ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery, PlaceHit, PlaceQuery,
-    SuggestedAssertion, Transport,
+    ConnectorCapability, ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery,
+    PlaceHit, PlaceQuery, SuggestedAssertion, Transport, TreeFragment,
 };
 
 const API_BASE: &str = "https://api.familysearch.org/platform/v1";
@@ -50,6 +50,7 @@ impl crate::Connector for DisabledFamilySearch {
             kind: ConnectorKind::Tree,
             enabled: false,
             requires_key: true,
+            capabilities: vec![],
             description: format!("FamilySearch tree search — disabled: {}", self.reason),
         }
     }
@@ -111,6 +112,7 @@ impl crate::Connector for FamilySearchConnector {
             kind: ConnectorKind::Tree,
             enabled: true,
             requires_key: true,
+            capabilities: vec![ConnectorCapability::SearchPerson, ConnectorCapability::TreeLink],
             description: "FamilySearch tree search (free API key, rate-limited): person records with birth/death date+place"
                 .to_string(),
         }
@@ -148,37 +150,13 @@ impl crate::Connector for FamilySearchConnector {
         if let Some(persons) = body.get("persons").and_then(|p| p.as_array()) {
             for person in persons {
                 let display = person.get("display").cloned().unwrap_or_default();
-                let id = person
-                    .get("id")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("")
-                    .to_string();
-                if id.is_empty() {
-                    continue;
-                }
                 let name = display
                     .get("name")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string();
-                let birth_date = display
-                    .get("birthDate")
-                    .and_then(|v| v.as_str())
-                    .map(String::from);
-                let birth_place = display
-                    .get("birthPlace")
-                    .and_then(|v| v.as_str())
-                    .map(String::from);
-                let death_date = display
-                    .get("deathDate")
-                    .and_then(|v| v.as_str())
-                    .map(String::from);
-                let death_place = display
-                    .get("deathPlace")
-                    .and_then(|v| v.as_str())
-                    .map(String::from);
-
-                let cand_year = birth_date.as_deref().and_then(extract_year);
+                let birth_date = display.get("birthDate").and_then(|v| v.as_str());
+                let cand_year = birth_date.and_then(extract_year);
                 let q_name = format!("{} {}", q.given_names.as_deref().unwrap_or(""), q.surname);
                 let name_s = name_score(&name_tokens(&q_name), &name_tokens(&name));
                 let year_s = year_score(q.year, cand_year);
@@ -186,8 +164,14 @@ impl crate::Connector for FamilySearchConnector {
                     Some(p) if !p.is_empty() => {
                         let hay = format!(
                             "{} {}",
-                            birth_place.as_deref().unwrap_or(""),
-                            death_place.as_deref().unwrap_or("")
+                            display
+                                .get("birthPlace")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or(""),
+                            display
+                                .get("deathPlace")
+                                .and_then(|v| v.as_str())
+                                .unwrap_or("")
                         );
                         if hay.to_lowercase().contains(&p.to_lowercase()) {
                             1.0
@@ -201,50 +185,7 @@ impl crate::Connector for FamilySearchConnector {
                 if score < 0.35 {
                     continue;
                 }
-
-                let mut suggested = vec![SuggestedAssertion {
-                    field: "name".to_string(),
-                    value: serde_json::json!({ "display": name }),
-                    confidence: (0.45 * score).min(0.85),
-                }];
-                if let Some(d) = &birth_date {
-                    suggested.push(SuggestedAssertion {
-                        field: "birth_date".to_string(),
-                        value: serde_json::json!(d),
-                        confidence: (0.5 * score).min(0.9),
-                    });
-                }
-                if let Some(p) = &birth_place {
-                    suggested.push(SuggestedAssertion {
-                        field: "birth_place".to_string(),
-                        value: serde_json::json!(p),
-                        confidence: (0.4 * score).min(0.85),
-                    });
-                }
-                if let Some(d) = &death_date {
-                    suggested.push(SuggestedAssertion {
-                        field: "death_date".to_string(),
-                        value: serde_json::json!(d),
-                        confidence: (0.5 * score).min(0.9),
-                    });
-                }
-                if let Some(p) = &death_place {
-                    suggested.push(SuggestedAssertion {
-                        field: "death_place".to_string(),
-                        value: serde_json::json!(p),
-                        confidence: (0.4 * score).min(0.85),
-                    });
-                }
-
-                hits.push(MatchHit {
-                    connector: "familysearch".to_string(),
-                    external_id: id.clone(),
-                    label: name,
-                    score,
-                    source_payload: person.clone(),
-                    suggested_assertions: suggested,
-                    url: Some(format!("https://www.familysearch.org/tree/person/{id}")),
-                });
+                hits.push(person_to_hit(person, score));
             }
         }
 
@@ -253,9 +194,144 @@ impl crate::Connector for FamilySearchConnector {
         Ok(hits)
     }
 
+    async fn fetch_tree_fragment(
+        &self,
+        external_id: &str,
+        generations: u8,
+    ) -> Result<Option<TreeFragment>, ConnectorError> {
+        let token = self.access_token().await?;
+        let url = format!(
+            "{API_BASE}/tree/person/{external_id}/ancestry?generations={}&personDetails=true",
+            generations.min(10)
+        );
+        let body = self
+            .transport
+            .get_json_headers(&url, &[("Authorization", &format!("Bearer {token}"))])
+            .await?;
+        let persons: Vec<serde_json::Value> = body
+            .get("persons")
+            .and_then(|p| p.as_array())
+            .cloned()
+            .unwrap_or_default();
+        if persons.is_empty() {
+            return Ok(None);
+        }
+        let root_id = body
+            .get("rootPersonId")
+            .and_then(|v| v.as_str())
+            .unwrap_or(external_id)
+            .to_string();
+        let mut hits: Vec<MatchHit> = persons
+            .iter()
+            .filter(|p| {
+                !p.get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .is_empty()
+            })
+            .map(|p| {
+                // Root scores 1.0; relatives slightly lower — within a
+                // fragment, ordering is by relationship, not match quality.
+                let score = if p.get("id").and_then(|v| v.as_str()) == Some(root_id.as_str()) {
+                    1.0
+                } else {
+                    0.8
+                };
+                person_to_hit(p, score)
+            })
+            .collect();
+        // Root first, then by score descending.
+        hits.sort_by(|a, b| {
+            let a_root = a.external_id == root_id;
+            let b_root = b.external_id == root_id;
+            b_root.cmp(&a_root).then(b.score.total_cmp(&a.score))
+        });
+        Ok(Some(TreeFragment {
+            connector: "familysearch".to_string(),
+            root: root_id,
+            persons: hits,
+            source_payload: body,
+        }))
+    }
+
     async fn search_place(&self, _q: &PlaceQuery) -> Result<Vec<PlaceHit>, ConnectorError> {
         // Person search only; places are covered by postcodes (UK) / usgs (USA) / wikidata.
         Ok(Vec::new())
+    }
+}
+
+/// Build a MatchHit from a FamilySearch tree person object (display fields).
+fn person_to_hit(person: &serde_json::Value, score: f64) -> MatchHit {
+    let display = person.get("display").cloned().unwrap_or_default();
+    let id = person
+        .get("id")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let name = display
+        .get("name")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    let birth_date = display
+        .get("birthDate")
+        .and_then(|v| v.as_str())
+        .map(String::from);
+    let birth_place = display
+        .get("birthPlace")
+        .and_then(|v| v.as_str())
+        .map(String::from);
+    let death_date = display
+        .get("deathDate")
+        .and_then(|v| v.as_str())
+        .map(String::from);
+    let death_place = display
+        .get("deathPlace")
+        .and_then(|v| v.as_str())
+        .map(String::from);
+
+    let mut suggested = vec![SuggestedAssertion {
+        field: "name".to_string(),
+        value: serde_json::json!({ "display": name }),
+        confidence: (0.45 * score).min(0.85),
+    }];
+    if let Some(d) = &birth_date {
+        suggested.push(SuggestedAssertion {
+            field: "birth_date".to_string(),
+            value: serde_json::json!(d),
+            confidence: (0.5 * score).min(0.9),
+        });
+    }
+    if let Some(p) = &birth_place {
+        suggested.push(SuggestedAssertion {
+            field: "birth_place".to_string(),
+            value: serde_json::json!(p),
+            confidence: (0.4 * score).min(0.85),
+        });
+    }
+    if let Some(d) = &death_date {
+        suggested.push(SuggestedAssertion {
+            field: "death_date".to_string(),
+            value: serde_json::json!(d),
+            confidence: (0.5 * score).min(0.9),
+        });
+    }
+    if let Some(p) = &death_place {
+        suggested.push(SuggestedAssertion {
+            field: "death_place".to_string(),
+            value: serde_json::json!(p),
+            confidence: (0.4 * score).min(0.85),
+        });
+    }
+
+    MatchHit {
+        connector: "familysearch".to_string(),
+        external_id: id.clone(),
+        label: name,
+        score,
+        source_payload: person.clone(),
+        suggested_assertions: suggested,
+        url: Some(format!("https://www.familysearch.org/tree/person/{id}")),
     }
 }
 

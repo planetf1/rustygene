@@ -9,8 +9,8 @@ use async_trait::async_trait;
 
 use crate::scoring::{combine, name_score, name_tokens, year_score};
 use crate::{
-    ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery, PlaceHit, PlaceQuery,
-    SuggestedAssertion, Transport,
+    ConnectorCapability, ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery,
+    PlaceHit, PlaceQuery, SuggestedAssertion, Transport,
 };
 
 const SPARQL_ENDPOINT: &str = "https://query.wikidata.org/sparql";
@@ -72,6 +72,10 @@ impl crate::Connector for WikidataConnector {
             kind: ConnectorKind::Tree,
             enabled: true,
             requires_key: false,
+            capabilities: vec![
+                ConnectorCapability::SearchPerson,
+                ConnectorCapability::SearchPlace,
+            ],
             description: "Wikidata SPARQL (free, no key): person candidates with dates/places"
                 .to_string(),
         }

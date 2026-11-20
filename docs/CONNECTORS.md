@@ -9,6 +9,28 @@ record.
 
 ---
 
+## Two connector roles
+
+Connectors come in two roles, and the type system distinguishes them via
+`ConnectorInfo.capabilities` (`SearchPerson`, `SearchPlace`, `TreeLink`):
+
+| Role | What it does | Connectors today | Where results go |
+|------|--------------|------------------|------------------|
+| **Search / match** | Query records or places for candidates; deterministic scoring | `freeuk`, `wikidata`, `postcodes`, `usgs`, `familysearch` (person search) | `POST /connectors/{name}/search` → hits → `POST /connectors/{name}/stage` → staging proposals |
+| **Tree link / import** | Fetch an external tree fragment (a person + relatives) and link it to a local entity, or review it for import | `familysearch` (`TreeLink`) | `POST /connectors/{name}/link` → `TreeFragment`; with `entity_id` also stages an `external_ref` proposal |
+
+- **Link** = stage an `external_ref` assertion (`{connector, external_id, url}`)
+  on an existing entity, with the same Source/Citation provenance as staged
+  search hits.
+- **Import** (bring external people in as new entities) is a later phase on
+  top of the same staging mechanism — a "propose new entity" variant of the
+  staging queue. Bulk GEDCOM import from disk stays a manual
+  import/export feature, not a connector.
+
+Search-only connectors simply don't list `TreeLink` and `/link` returns 400.
+
+---
+
 ## Design principles
 
 1. **Deterministic first.** The scoring pipeline (soundex + token overlap +
@@ -35,17 +57,22 @@ record.
 crates/connectors/                 new crate (rustygene-connectors)
 ├── src/lib.rs                     Connector trait, ConnectorRegistry, Transport,
 │                                  PersonQuery/PlaceQuery, MatchHit/PlaceHit,
-│                                  SuggestedAssertion, ConnectorError
+│                                  SuggestedAssertion, TreeFragment,
+│                                  ConnectorCapability, ConnectorError
 ├── src/scoring.rs                 soundex, name/year scoring, combine()
 ├── src/freeuk.rs                  Free* sidecar-index connector (SQLite)
 ├── src/wikidata.rs                Wikidata SPARQL connector
-└── src/postcodes.rs               postcodes.io connector (UK postcodes/places)
+├── src/postcodes.rs               postcodes.io connector (UK postcodes/places)
+├── src/usgs.rs                    USGS GNIS connector (USA places)
+└── src/familysearch.rs            FamilySearch connector (search + tree link)
 
 crates/api/src/routes/connectors.rs
-├── GET  /api/v1/connectors                 list connectors + status
+├── GET  /api/v1/connectors                 list connectors + capabilities/status
 ├── POST /api/v1/connectors/{name}/search   {entity_type: person|place, ...}
-└── POST /api/v1/connectors/{name}/stage    {entity_id, entity_type, hit}
-                                           → staging proposals (201)
+├── POST /api/v1/connectors/{name}/stage    {entity_id, entity_type, hit}
+│                                           → staging proposals (201)
+└── POST /api/v1/connectors/{name}/link     {external_id, generations, entity_id?}
+                                            → TreeFragment (+ staged external_ref)
 ```
 
 ### The `Connector` trait
@@ -53,9 +80,12 @@ crates/api/src/routes/connectors.rs
 ```rust
 #[async_trait]
 pub trait Connector: Send + Sync {
-    fn info(&self) -> ConnectorInfo;          // name, kind, enabled, description
+    fn info(&self) -> ConnectorInfo;          // name, kind, enabled, capabilities, description
     async fn search_person(&self, q: &PersonQuery) -> Result<Vec<MatchHit>, ConnectorError>;
     async fn search_place(&self, q: &PlaceQuery) -> Result<Vec<PlaceHit>, ConnectorError>;
+    // Tree link/import role (default: Ok(None) = not supported):
+    async fn fetch_tree_fragment(&self, external_id: &str, generations: u8)
+        -> Result<Option<TreeFragment>, ConnectorError>;
 }
 ```
 

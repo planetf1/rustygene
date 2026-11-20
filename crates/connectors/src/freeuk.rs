@@ -22,8 +22,8 @@ use rusqlite::Connection;
 
 use crate::scoring::{combine, name_score, name_tokens, year_score};
 use crate::{
-    ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery, PlaceHit, PlaceQuery,
-    SuggestedAssertion, Transport,
+    ConnectorCapability, ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery,
+    PlaceHit, PlaceQuery, SuggestedAssertion, Transport,
 };
 
 pub struct FreeUkIndexConnector {
@@ -49,6 +49,7 @@ impl crate::Connector for DisabledFreeUk {
             kind: ConnectorKind::Records,
             enabled: false,
             requires_key: false,
+            capabilities: vec![],
             description: format!(
                 "FreeBMD/FreeCEN/FreeREG sidecar index — disabled: {}",
                 self.reason
@@ -185,6 +186,7 @@ impl crate::Connector for FreeUkIndexConnector {
             kind: ConnectorKind::Records,
             enabled: true,
             requires_key: false,
+            capabilities: vec![ConnectorCapability::SearchPerson],
             description: format!(
                 "Self-hosted FreeBMD/FreeCEN/FreeREG index at {}",
                 self.db_path.display()

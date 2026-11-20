@@ -7,8 +7,8 @@ use async_trait::async_trait;
 
 use crate::scoring::name_score;
 use crate::{
-    ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery, PlaceHit, PlaceQuery,
-    Transport,
+    ConnectorCapability, ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery,
+    PlaceHit, PlaceQuery, Transport,
 };
 
 const BASE: &str = "https://api.postcodes.io";
@@ -43,6 +43,7 @@ impl crate::Connector for PostcodesIoConnector {
             kind: ConnectorKind::Places,
             enabled: true,
             requires_key: false,
+            capabilities: vec![ConnectorCapability::SearchPlace],
             description:
                 "postcodes.io (free, no key): UK postcode lookup → admin districts + lat/long"
                     .to_string(),

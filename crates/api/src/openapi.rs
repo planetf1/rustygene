@@ -168,6 +168,7 @@ spec_path!(staging_reject, post, "/api/v1/staging/{id}/reject");
 spec_path!(connectors_list, get, "/api/v1/connectors");
 spec_path!(connectors_search, post, "/api/v1/connectors/{name}/search");
 spec_path!(connectors_stage, post, "/api/v1/connectors/{name}/stage");
+spec_path!(connectors_link, post, "/api/v1/connectors/{name}/link");
 
 spec_path!(import_start, post, "/api/v1/import");
 spec_path!(import_status, get, "/api/v1/import/{job_id}");
@@ -199,7 +200,7 @@ spec_path!(export_get, get, "/api/v1/export");
         entity_media_list, entity_media_link, entity_media_unlink,
         assertions_update,
         staging_list, staging_submit, staging_bulk, staging_get, staging_approve, staging_reject,
-        connectors_list, connectors_search, connectors_stage,
+        connectors_list, connectors_search, connectors_stage, connectors_link,
         import_start, import_status, export_get
     ),
     tags(

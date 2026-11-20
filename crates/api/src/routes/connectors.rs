@@ -14,7 +14,7 @@ use axum::{
     Json, Router,
 };
 use chrono::Utc;
-use rustygene_connectors::{MatchHit, PersonQuery, PlaceQuery};
+use rustygene_connectors::{ConnectorInfo, MatchHit, PersonQuery, PlaceQuery};
 use rustygene_core::assertion::{AssertionStatus, EvidenceType};
 use rustygene_core::evidence::{Citation, CitationRef, Source};
 use rustygene_core::types::{ActorRef, EntityId};
@@ -30,6 +30,69 @@ pub fn router() -> Router<AppState> {
         .route("/", get(list_connectors))
         .route("/{name}/search", post(search_connector))
         .route("/{name}/stage", post(stage_hit))
+        .route("/{name}/link", post(link_connector))
+}
+
+/// Find-or-create the Source used for provenance of one connector.
+async fn ensure_connector_source(
+    state: &AppState,
+    info: &ConnectorInfo,
+) -> Result<EntityId, ApiError> {
+    let source_title = format!("{} (external connector)", info.name);
+    let existing = state
+        .storage
+        .list_sources(Pagination {
+            limit: 1000,
+            offset: 0,
+        })
+        .await?;
+    if let Some(s) = existing.into_iter().find(|s| s.title == source_title) {
+        return Ok(s.id);
+    }
+    let source = Source {
+        id: EntityId::new(),
+        title: source_title,
+        author: None,
+        publication_info: Some(format!("connector: {}", info.name)),
+        abbreviation: None,
+        repository_refs: Vec::new(),
+        original_xref: None,
+        _raw_gedcom: Default::default(),
+    };
+    let id = source.id;
+    state.storage.create_source(&source).await?;
+    Ok(id)
+}
+
+/// Create one Citation for a hit (volume/page from payload, URL in entry).
+async fn create_hit_citation(
+    state: &AppState,
+    source_id: EntityId,
+    hit: &MatchHit,
+) -> Result<EntityId, ApiError> {
+    let citation = Citation {
+        id: EntityId::new(),
+        source_id,
+        volume: hit
+            .source_payload
+            .get("volume")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        page: hit
+            .source_payload
+            .get("page")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+        folio: None,
+        entry: Some(format!("{} [{}]", hit.label, hit.external_id)),
+        confidence_level: None,
+        date_accessed: None,
+        transcription: None,
+        _raw_gedcom: Default::default(),
+    };
+    let citation_id = citation.id;
+    state.storage.create_citation(&citation).await?;
+    Ok(citation_id)
 }
 
 async fn list_connectors(State(state): State<AppState>) -> Json<serde_json::Value> {
@@ -190,55 +253,8 @@ async fn stage_hit(
 
     // Provenance: find-or-create a Source for this connector, then one
     // Citation for this hit, and reference it from every staged assertion.
-    let source_title = format!("{} (external connector)", info.name);
-    let existing = state
-        .storage
-        .list_sources(Pagination {
-            limit: 1000,
-            offset: 0,
-        })
-        .await?;
-    let source_id = match existing.into_iter().find(|s| s.title == source_title) {
-        Some(s) => s.id,
-        None => {
-            let source = Source {
-                id: EntityId::new(),
-                title: source_title,
-                author: None,
-                publication_info: Some(format!("connector: {}", info.name)),
-                abbreviation: None,
-                repository_refs: Vec::new(),
-                original_xref: None,
-                _raw_gedcom: Default::default(),
-            };
-            let id = source.id;
-            state.storage.create_source(&source).await?;
-            id
-        }
-    };
-
-    let citation = Citation {
-        id: EntityId::new(),
-        source_id,
-        volume: hit
-            .source_payload
-            .get("volume")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        page: hit
-            .source_payload
-            .get("page")
-            .and_then(|v| v.as_str())
-            .map(|s| s.to_string()),
-        folio: None,
-        entry: Some(format!("{} [{}]", hit.label, hit.external_id)),
-        confidence_level: None,
-        date_accessed: None,
-        transcription: None,
-        _raw_gedcom: Default::default(),
-    };
-    let citation_id = citation.id;
-    state.storage.create_citation(&citation).await?;
+    let source_id = ensure_connector_source(&state, &info).await?;
+    let citation_id = create_hit_citation(&state, source_id, &hit).await?;
 
     let submitted_by = format!("connector:{}", info.name);
     let mut staged = Vec::new();
@@ -282,4 +298,113 @@ async fn stage_hit(
             staged,
         }),
     ))
+}
+
+#[derive(Debug, Deserialize)]
+struct LinkRequest {
+    /// When set, an `external_ref` link assertion is staged on this entity.
+    entity_id: Option<String>,
+    entity_type: Option<String>,
+    external_id: String,
+    #[serde(default)]
+    generations: Option<u8>,
+}
+
+/// Tree link/import role: fetch the external tree fragment rooted at
+/// `external_id`. If `entity_id` is given, also stage an `external_ref`
+/// proposal linking that entity to the external record.
+async fn link_connector(
+    State(state): State<AppState>,
+    Path(name): Path<String>,
+    Json(request): Json<LinkRequest>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let connector = state
+        .connectors
+        .get(&name)
+        .ok_or_else(|| ApiError::not_found(format!("unknown connector: {name}")))?;
+    let info = connector.info();
+    if !info.enabled {
+        return Err(ApiError::bad_request(format!(
+            "connector '{name}' is disabled: {}",
+            info.description
+        )));
+    }
+    if !info
+        .capabilities
+        .contains(&rustygene_connectors::ConnectorCapability::TreeLink)
+    {
+        return Err(ApiError::bad_request(format!(
+            "connector '{name}' does not support tree link/import (capabilities: {:?})",
+            info.capabilities
+        )));
+    }
+
+    let fragment = connector
+        .fetch_tree_fragment(&request.external_id, request.generations.unwrap_or(2))
+        .await
+        .map_err(|e| ApiError::internal(format!("connector {name} failed: {e}")))?
+        .ok_or_else(|| {
+            ApiError::not_found(format!(
+                "connector '{name}' found no tree fragment for '{}'",
+                request.external_id
+            ))
+        })?;
+
+    let mut linked = serde_json::Value::Null;
+    if let Some(entity_id_raw) = request.entity_id.as_deref().filter(|s| !s.is_empty()) {
+        let entity_id = parse_entity_id(entity_id_raw)?;
+        let entity_type: EntityType = parse_entity_type(
+            request
+                .entity_type
+                .as_deref()
+                .filter(|s| !s.is_empty())
+                .unwrap_or("person"),
+        )?;
+        let root =
+            fragment.persons.first().cloned().ok_or_else(|| {
+                ApiError::internal("tree fragment has no root person".to_string())
+            })?;
+        let source_id = ensure_connector_source(&state, &info).await?;
+        let citation_id = create_hit_citation(&state, source_id, &root).await?;
+        let submitted_by = format!("connector:{}", info.name);
+        let assertion = JsonAssertion {
+            id: EntityId::new(),
+            value: serde_json::json!({
+                "connector": info.name,
+                "external_id": request.external_id,
+                "url": root.url,
+            }),
+            confidence: 0.9,
+            status: AssertionStatus::Proposed,
+            evidence_type: EvidenceType::Indirect,
+            source_citations: vec![CitationRef {
+                citation_id,
+                note: root.url.clone(),
+            }],
+            proposed_by: ActorRef::Agent(submitted_by.clone()),
+            created_at: Utc::now(),
+            reviewed_at: None,
+            reviewed_by: None,
+        };
+        let proposal_id = state
+            .storage
+            .submit_staging_proposal(
+                entity_id,
+                entity_type,
+                "external_ref",
+                &assertion,
+                &submitted_by,
+            )
+            .await?;
+        linked = serde_json::json!({
+            "field": "external_ref",
+            "proposal_id": proposal_id,
+        });
+    }
+
+    Ok(Json(serde_json::json!({
+        "connector": name,
+        "fragment": fragment,
+        "linked": linked,
+    })))
 }

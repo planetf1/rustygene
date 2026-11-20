@@ -25,11 +25,12 @@ pub mod wikidata;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 // Connectors produce/consume core domain types (EntityId, CitationRef, ...)
 // when hits are staged; re-export so API code can stay in one namespace.
+// async_trait is re-exported so downstream crates can implement Connector.
+pub use async_trait::async_trait;
 pub use rustygene_core;
 
 pub use familysearch::FamilySearchConnector;
@@ -113,6 +114,17 @@ pub struct PlaceHit {
     pub url: Option<String>,
 }
 
+/// What a connector can do. Connectors come in two roles:
+/// **search** (record/place search → staging proposals) and **tree link**
+/// (fetch an external tree fragment to link/import).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConnectorCapability {
+    SearchPerson,
+    SearchPlace,
+    /// Fetch a person's external tree fragment (ancestors/relatives).
+    TreeLink,
+}
+
 /// Public description of a registered connector.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ConnectorInfo {
@@ -120,7 +132,20 @@ pub struct ConnectorInfo {
     pub kind: ConnectorKind,
     pub enabled: bool,
     pub requires_key: bool,
+    pub capabilities: Vec<ConnectorCapability>,
     pub description: String,
+}
+
+/// A tree fragment fetched from an external source (tree link/import role).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TreeFragment {
+    pub connector: String,
+    /// External id of the root person of the fragment.
+    pub root: String,
+    /// Persons in the fragment (root first), each with suggested assertions.
+    pub persons: Vec<MatchHit>,
+    /// Raw upstream payload for display/debugging.
+    pub source_payload: serde_json::Value,
 }
 
 #[derive(Debug)]
@@ -290,12 +315,23 @@ fn sanitize_filename(url: &str) -> String {
     out
 }
 
-/// A connector: read-only search against one external source.
+/// A connector: read-only access to one external source. Search-role methods
+/// return match candidates; the tree-role method fetches a linkable fragment.
+/// All results are staged for human review — connectors never write directly.
 #[async_trait]
 pub trait Connector: Send + Sync {
     fn info(&self) -> ConnectorInfo;
     async fn search_person(&self, query: &PersonQuery) -> Result<Vec<MatchHit>, ConnectorError>;
     async fn search_place(&self, query: &PlaceQuery) -> Result<Vec<PlaceHit>, ConnectorError>;
+    /// Tree link/import role: fetch the external tree fragment rooted at
+    /// `external_id` (up to `generations` deep). Default: not supported.
+    async fn fetch_tree_fragment(
+        &self,
+        _external_id: &str,
+        _generations: u8,
+    ) -> Result<Option<TreeFragment>, ConnectorError> {
+        Ok(None)
+    }
 }
 
 /// Registry of available connectors, built from env config.

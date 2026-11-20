@@ -8,7 +8,10 @@ use std::sync::Arc;
 use reqwest::StatusCode;
 use rusqlite::Connection;
 use rustygene_api::{start_server, AppState};
-use rustygene_connectors::{ConnectorRegistry, Transport, WikidataConnector};
+use rustygene_connectors::{
+    async_trait, Connector, ConnectorCapability, ConnectorInfo, ConnectorKind, ConnectorRegistry,
+    MatchHit, PersonQuery, PlaceHit, PlaceQuery, Transport, TreeFragment, WikidataConnector,
+};
 use rustygene_storage::run_migrations;
 use rustygene_storage::sqlite_impl::SqliteBackend;
 use serde_json::{json, Value};
@@ -145,6 +148,137 @@ async fn connectors_list_search_and_stage() {
             "staged proposal must carry connector provenance"
         );
     }
+}
+
+/// Minimal tree-link-only connector for exercising POST /connectors/{name}/link.
+struct StubTreeConnector;
+
+#[async_trait]
+impl Connector for StubTreeConnector {
+    fn info(&self) -> ConnectorInfo {
+        ConnectorInfo {
+            name: "stubtree".to_string(),
+            kind: ConnectorKind::Tree,
+            enabled: true,
+            requires_key: false,
+            capabilities: vec![ConnectorCapability::TreeLink],
+            description: "stub tree connector".to_string(),
+        }
+    }
+    async fn search_person(
+        &self,
+        _q: &PersonQuery,
+    ) -> Result<Vec<MatchHit>, rustygene_connectors::ConnectorError> {
+        Ok(Vec::new())
+    }
+    async fn search_place(
+        &self,
+        _q: &PlaceQuery,
+    ) -> Result<Vec<PlaceHit>, rustygene_connectors::ConnectorError> {
+        Ok(Vec::new())
+    }
+    async fn fetch_tree_fragment(
+        &self,
+        external_id: &str,
+        _generations: u8,
+    ) -> Result<Option<TreeFragment>, rustygene_connectors::ConnectorError> {
+        Ok(Some(TreeFragment {
+            connector: "stubtree".to_string(),
+            root: external_id.to_string(),
+            persons: vec![MatchHit {
+                connector: "stubtree".to_string(),
+                external_id: external_id.to_string(),
+                label: "Stub Person".to_string(),
+                score: 1.0,
+                source_payload: json!({}),
+                suggested_assertions: vec![],
+                url: Some(format!("https://example.com/{external_id}")),
+            }],
+            source_payload: json!({}),
+        }))
+    }
+}
+
+async fn spawn_stub_tree_server() -> (rustygene_api::ServerHandle, reqwest::Client, String) {
+    let mut conn = Connection::open_in_memory().expect("open in-memory sqlite");
+    run_migrations(&mut conn).expect("migrations");
+    let backend = Arc::new(SqliteBackend::new(conn));
+    let registry = ConnectorRegistry::new(vec![Arc::new(StubTreeConnector)]);
+    let state = AppState::with_default_cors_sqlite(backend, 0)
+        .expect("app state")
+        .with_connectors(registry);
+    let server = start_server(state, 0).await.expect("start server");
+    let client = reqwest::Client::new();
+    let base = format!("http://{}", server.local_addr);
+    (server, client, base)
+}
+
+#[tokio::test]
+async fn connectors_link_fetches_fragment_and_stages_external_ref() {
+    let (_server, client, base) = spawn_stub_tree_server().await;
+
+    // Create a person to link.
+    let created: Value = client
+        .post(format!("{base}/api/v1/persons"))
+        .json(&json!({
+            "given_names": ["John"],
+            "surnames": [{"value": "Kennedy", "origin_type": "patrilineal", "connector": null}],
+            "name_type": "birth",
+            "gender": "male"
+        }))
+        .send()
+        .await
+        .expect("create person")
+        .json()
+        .await
+        .expect("person body");
+    let person_id = created["id"].as_str().unwrap().to_string();
+
+    let resp = client
+        .post(format!("{base}/api/v1/connectors/stubtree/link"))
+        .json(&json!({
+            "entity_id": person_id,
+            "entity_type": "person",
+            "external_id": "KWJY-Q4L",
+            "generations": 2
+        }))
+        .send()
+        .await
+        .expect("link request");
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body: Value = resp.json().await.expect("link body");
+    assert_eq!(body["fragment"]["root"], "KWJY-Q4L");
+    assert_eq!(body["fragment"]["persons"][0]["external_id"], "KWJY-Q4L");
+    assert_eq!(body["linked"]["field"], "external_ref");
+
+    // The link landed in the staging queue with connector provenance.
+    let proposals: Value = client
+        .get(format!(
+            "{base}/api/v1/staging?entity_id={person_id}&entity_type=person"
+        ))
+        .send()
+        .await
+        .expect("staging list")
+        .json()
+        .await
+        .expect("staging body");
+    let proposals = proposals.as_array().expect("proposals array");
+    assert_eq!(proposals.len(), 1);
+    assert_eq!(proposals[0]["proposed_field"], "external_ref");
+    assert_eq!(proposals[0]["source"], "connector:stubtree");
+    assert_eq!(proposals[0]["proposed_value"]["external_id"], "KWJY-Q4L");
+}
+
+#[tokio::test]
+async fn connectors_link_rejects_search_only_connector() {
+    let (_server, client, base) = spawn_connector_server().await;
+    let resp = client
+        .post(format!("{base}/api/v1/connectors/wikidata/link"))
+        .json(&json!({"external_id": "Q61"}))
+        .send()
+        .await
+        .expect("request");
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

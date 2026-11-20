@@ -9,8 +9,8 @@ use async_trait::async_trait;
 
 use crate::scoring::name_score;
 use crate::{
-    ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery, PlaceHit, PlaceQuery,
-    Transport,
+    ConnectorCapability, ConnectorError, ConnectorInfo, ConnectorKind, MatchHit, PersonQuery,
+    PlaceHit, PlaceQuery, Transport,
 };
 
 const BASE: &str = "https://cartowfs.nationalmap.gov/arcgis/rest/services/geonames/FeatureServer";
@@ -45,6 +45,7 @@ impl crate::Connector for UsgsGnisConnector {
             kind: ConnectorKind::Places,
             enabled: true,
             requires_key: false,
+            capabilities: vec![ConnectorCapability::SearchPlace],
             description: "USGS GNIS / The National Map Gazetteer (free, no key): USA place names → county, state, lat/long"
                 .to_string(),
         }
